@@ -1,0 +1,474 @@
+"use strict";
+// COCONA とのデータの出し入れは、作業日報アプリと同じ処理用リポジトリ（cocona-report）の処理（nippo.yml）で行う
+const API = "https://api.github.com";
+const WORKFLOW = "nippo.yml";
+const DEFAULT_REPO = "eikyo-biz/cocona-report";
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
+// 確認・お知らせはアプリ内の画面で出す（アプリ内ブラウザ等では confirm が出ないため）
+function ask(msg, yes = "OK", one = false) {
+  return new Promise((resolve) => {
+    const d = $("#askDlg"), done = (v) => { d.close(); resolve(v); };
+    $("#askMsg").textContent = msg; $("#askYes").textContent = yes; $("#askNo").classList.toggle("hidden", one);
+    $("#askYes").onclick = () => done(true); $("#askNo").onclick = () => done(false);
+    d.oncancel = (e) => { e.preventDefault(); done(false); };
+    d.showModal();
+  });
+}
+const note = (msg) => ask(msg, "OK", true);
+
+// ── 設定：同じサイトの作業日報アプリと混ざらないよう dedit_ を付けて保存。
+//    トークンが未設定なら作業日報アプリのトークン（nippo_token）を読むだけ使う（書き換えない） ──
+const mem = {};
+let storageOk = true;
+const store = {
+  get(k) { try { const v = localStorage.getItem(k); if (v !== null) return v; } catch {} return mem[k] || ""; },
+  set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch { storageOk = false; } },
+};
+navigator.storage?.persist?.().catch(() => {});
+function cfg() { return { repo: store.get("dedit_repo") || DEFAULT_REPO, token: store.get("dedit_token") || store.get("nippo_token") }; }
+$("#openSettings").onclick = () => { const c = cfg(); $("#repo").value = c.repo; $("#token").value = c.token; $("#mailInput").value = ""; renderMail(); $("#settingsDlg").showModal(); };
+// 送信先メールアドレス：登録・削除はその場で保存する
+function mailTo() { try { return JSON.parse(store.get("dedit_mailTo") || "[]"); } catch { return []; } }
+function renderMail() {
+  $("#mailList").replaceChildren();
+  mailTo().forEach((addr, i) => {
+    const li = el("li"); li.appendChild(el("span", "", addr));
+    const b = el("button", "small", "削除");
+    b.onclick = () => { const l = mailTo(); l.splice(i, 1); store.set("dedit_mailTo", JSON.stringify(l)); renderMail(); };
+    li.appendChild(b); $("#mailList").appendChild(li);
+  });
+}
+$("#mailAdd").onclick = () => {
+  const a = $("#mailInput").value.trim();
+  if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(a)) return note("メールアドレスの形式が正しくありません");
+  const l = mailTo(); if (l.includes(a)) return note("このアドレスは登録済みです");
+  l.push(a); store.set("dedit_mailTo", JSON.stringify(l)); $("#mailInput").value = ""; renderMail();
+};
+$("#closeSettings").onclick = $("#cancelCfg").onclick = () => $("#settingsDlg").close();
+$("#saveCfg").onclick = () => {
+  const repo = $("#repo").value.trim(), token = $("#token").value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return note("処理用リポジトリは「ユーザー名/リポジトリ名」の形で入力してください");
+  if (!token) return note("GitHub アクセストークンを入力してください");
+  store.set("dedit_repo", repo); store.set("dedit_token", token);
+  if (!storageOk) note("このブラウザでは設定を保存できません。シークレットモードを使っていないか確認してください。");
+  $("#settingsDlg").close(); updateUI();
+  if ($("#workerInput").disabled) loadWorkers();
+};
+
+// ── サーバー通信（応答に顧客データが入るので no-store でキャッシュに残さない） ──
+async function gh(path, opt = {}) {
+  const c = cfg(), ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
+  const headers = { Authorization: "Bearer " + c.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+  if (opt.body) headers["Content-Type"] = "application/json";
+  let r, text;
+  try {
+    r = await fetch(API + `/repos/${c.repo}` + path, { method: opt.method || "GET", headers, body: opt.body ? JSON.stringify(opt.body) : undefined, cache: "no-store", signal: ctl.signal });
+    text = await r.text();
+  } catch (e) {
+    throw new Error(e.name === "AbortError" ? "通信が応答しません（電波・Wi-Fiを確認）" : "通信できません（電波・Wi-Fi・設定を確認）");
+  } finally { clearTimeout(timer); }
+  if (r.ok) return r.status === 204 || !text ? null : JSON.parse(text);
+  if (opt.allow404 && r.status === 404) return null;
+  throw new Error(`サーバーエラー ${r.status}: ${text.slice(0, 160)}`);
+}
+function unb64(s) {
+  const bin = atob(s.replace(/\s/g, "")), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const prog = {
+  t0: 0, timer: null, stoppable: false,
+  open(title, stoppable) {
+    this.t0 = Date.now(); $("#progTitle").textContent = title; $("#bar").className = "bar"; $("#errMsg").classList.add("hidden");
+    this.stoppable = stoppable; $("#closeProg").disabled = !stoppable; $("#closeProg").textContent = stoppable ? "キャンセル" : "処理中…"; this.set(3, "準備中…");
+    this.timer = setInterval(() => $("#elapsed").textContent = `${Math.round((Date.now() - this.t0) / 1000)}秒`, 1000);
+    $("#progDlg").showModal();
+  },
+  set(p, stage) { $("#barFill").style.width = Math.min(100, p) + "%"; if (stage) $("#stage").textContent = stage; },
+  noStop() { this.stoppable = false; $("#closeProg").disabled = true; },
+  abort() { clearInterval(this.timer); this.stoppable = false; $("#progDlg").close(); },
+  finish(ok, msg, nextLabel, nextFn) {
+    clearInterval(this.timer); this.stoppable = false;
+    progNext = nextFn || null;
+    if (ok) { this.set(100, msg); $("#bar").className = "bar ok"; }
+    else { $("#bar").className = "bar err"; $("#stage").textContent = "エラーで中断しました"; $("#errMsg").textContent = msg; $("#errMsg").classList.remove("hidden"); }
+    $("#closeProg").disabled = false; $("#closeProg").textContent = nextLabel || "閉じる";
+  },
+};
+let progNext = null;
+$("#closeProg").onclick = () => {
+  if (prog.stoppable) { cancelJob = true; prog.noStop(); $("#closeProg").textContent = "キャンセル中…"; $("#stage").textContent = "キャンセル中…"; return; }
+  $("#progDlg").close(); if (progNext) { const f = progNext; progNext = null; f(); }
+};
+$("#progDlg").addEventListener("cancel", (e) => { if (busy) e.preventDefault(); });
+
+const CANCELLED = new Error("キャンセルしました");
+let cancelJob = false, busy = false;
+// 実行中の処理を止める（COCONA は処理側でログアウトする）。止まったら処理記録と送信データを消す
+async function stopRun(branch) {
+  const find = async () => (await gh(`/actions/workflows/${WORKFLOW}/runs?branch=${encodeURIComponent(branch)}&per_page=5`)).workflow_runs[0];
+  let run = null;
+  for (let i = 0; i < 10 && !run; i++) { run = await find(); if (!run) await sleep(2000); }
+  if (run && run.status !== "completed") { try { await gh(`/actions/runs/${run.id}/cancel`, { method: "POST" }); } catch {} }
+  (async () => {
+    try {
+      for (let i = 0; i < 60; i++) {
+        run = await find();
+        if (run?.status === "completed") { await gh(`/actions/runs/${run.id}`, { method: "DELETE", allow404: true }); break; }
+        await sleep(3000);
+      }
+    } catch {}
+    try { await gh(`/git/refs/heads/${branch}`, { method: "DELETE", allow404: true }); } catch {}
+  })();
+}
+// 一時ブランチに依頼を置いて処理を起動し、結果を受け取って、送信データと処理記録を消す
+// quiet=true は裏で動かす処理（進行表示・キャンセルボタンと連動しない）
+async function runJob(request, stageText, limitSec = 900, quiet = false) {
+  const P = quiet ? { set() {}, noStop() {} } : prog, stop = () => !quiet && cancelJob;
+  const n = new Date(), p2 = (x) => String(x).padStart(2, "0");
+  const jobId = `${n.getFullYear()}${p2(n.getMonth() + 1)}${p2(n.getDate())}${p2(n.getHours())}${p2(n.getMinutes())}${p2(n.getSeconds())}-` + Math.random().toString(36).slice(2, 6).padEnd(4, "0");
+  const branch = `job/${jobId}`;
+  let runId = null, sent = false, wake = null;
+  try { wake = await navigator.wakeLock?.request("screen"); } catch {}
+  try {
+    P.set(8, stageText);
+    const main = await gh("/git/ref/heads/main");
+    const base = await gh(`/git/commits/${main.object.sha}`);
+    const tree = [{ path: "in/request.json", mode: "100644", type: "blob", content: JSON.stringify(request) }];
+    const t = await gh("/git/trees", { method: "POST", body: { base_tree: base.tree.sha, tree } });
+    const c = await gh("/git/commits", { method: "POST", body: { message: `job ${jobId}`, tree: t.sha, parents: [main.object.sha] } });
+    await gh("/git/refs", { method: "POST", body: { ref: `refs/heads/${branch}`, sha: c.sha } });
+    sent = true;
+    if (stop()) throw CANCELLED;
+    await gh(`/actions/workflows/${WORKFLOW}/dispatches`, { method: "POST", body: { ref: branch, inputs: { job_id: jobId } } });
+    const r0 = Date.now(); let run = null;
+    while (true) {
+      await sleep(3000);
+      if (stop()) throw CANCELLED;
+      const sec = (Date.now() - r0) / 1000;
+      if (sec > limitSec) throw new Error(`時間切れ（${Math.round(limitSec / 60)}分）`);
+      P.set(15 + 70 * (1 - Math.exp(-sec / 90)), stageText);
+      const rs = await gh(`/actions/workflows/${WORKFLOW}/runs?branch=${encodeURIComponent(branch)}&per_page=5`);
+      run = rs.workflow_runs[0];
+      if (!run) continue;
+      runId = run.id;
+      if (run.status === "completed") break;
+    }
+    if (stop()) throw CANCELLED;
+    P.noStop();
+    if (run.conclusion !== "success") throw new Error(`処理に失敗しました（${run.conclusion}）。\nしばらくしてからもう一度お試しください。続く場合は管理者に連絡してください。`);
+    P.set(90, "結果を受信中…");
+    const ref = await gh(`/git/ref/heads/${branch}`);
+    const head = await gh(`/git/commits/${ref.object.sha}`);
+    const files = (await gh(`/git/trees/${head.tree.sha}?recursive=1`)).tree.filter((x) => x.path.startsWith("out/"));
+    const get = async (sha) => unb64((await gh(`/git/blobs/${sha}`)).content);
+    const json = async (name) => JSON.parse(new TextDecoder().decode(await get(files.find((x) => x.path === name).sha)));
+    const out = { res: await json("out/result.json") };
+    if (files.some((x) => x.path === "out/data.json")) out.data = await json("out/data.json");
+    P.set(97, "送信データを削除中…");
+    await gh(`/actions/runs/${runId}`, { method: "DELETE", allow404: true });
+    await gh(`/git/refs/heads/${branch}`, { method: "DELETE", allow404: true });
+    return out;
+  } catch (e) {
+    if (sent && e === CANCELLED) { try { await stopRun(branch); } catch {} throw e; }
+    if (sent) { try { await gh(`/git/refs/heads/${branch}`, { method: "DELETE", allow404: true }); } catch {} }
+    throw e;
+  } finally {
+    try { await wake?.release(); } catch {}
+  }
+}
+async function act(title, fn, stoppable = false) {
+  busy = true; cancelJob = false; updateUI(); prog.open(title, stoppable);
+  try {
+    const r = await fn();
+    if (r?.close) prog.abort(); // 次の確認画面へ進むときは進行表示を閉じる
+    else if (typeof r === "string") prog.finish(true, r); else prog.finish(true, r.msg, r.next, r.after);
+  } catch (e) { if (e === CANCELLED) prog.abort(); else prog.finish(false, e.message); }
+  finally { busy = false; updateUI(); }
+}
+
+// ── データ検索（初期画面）：期間・名前・作業員のどれか1つでも入力されたら「検索する」を押せる ──
+function filled() { return !!($("#fromDate").value || $("#toDate").value || $("#nameInput").value.trim() || $("#workerInput").value); }
+function updateUI() {
+  const c = cfg();
+  $("#searchBtn").disabled = busy || !c.token || !filled();
+  $("#why").textContent = c.token ? "" : "※ 右上の歯車から「GitHub アクセストークン」を入力して保存してください";
+}
+$("#nameInput").addEventListener("input", updateUI);
+$("#workerInput").addEventListener("change", updateUI);
+// 作業員のプルダウン：処理用リポジトリの workers.json（前回の一覧）をすぐに表示し、
+// 裏で COCONA の作業担当者の一覧を読み込んで、変わっていたらプルダウンと workers.json を更新する
+const WORKERS = "workers.json";
+function setWorkers(list) {
+  const sel = $("#workerInput"), cur = sel.value;
+  sel.replaceChildren(new Option("（指定しない）", ""), ...list.map((w) => new Option(w.name, w.id)));
+  if (list.some((w) => w.id === cur)) sel.value = cur;
+  sel.disabled = false; updateUI();
+}
+async function loadWorkers() {
+  const sel = $("#workerInput");
+  if (!cfg().token) { sel.replaceChildren(new Option("（設定のあとで読み込みます）", "")); sel.disabled = true; return; }
+  let saved = null, sha;
+  try {
+    const f = await gh(`/contents/${WORKERS}?ref=main`, { allow404: true });
+    if (f) { saved = JSON.parse(new TextDecoder().decode(unb64(f.content))); sha = f.sha; setWorkers(saved); }
+  } catch {}
+  if (!saved) { sel.replaceChildren(new Option("読み込み中…", "")); sel.disabled = true; }
+  try {
+    const r = await runJob({ mode: "workers" }, "", 300, true);
+    if (r.res.error) throw new Error(r.res.error);
+    const latest = r.data.workers;
+    if (JSON.stringify(latest) === JSON.stringify(saved)) return;
+    setWorkers(latest);
+    const body = JSON.stringify(latest, null, 1) + String.fromCharCode(10);
+    await gh(`/contents/${WORKERS}`, { method: "PUT", body: { message: "作業員の一覧を更新", branch: "main", sha,
+      content: btoa(String.fromCharCode(...new TextEncoder().encode(body))) } });
+  } catch (e) {
+    if (!saved) sel.replaceChildren(new Option("読み込めませんでした（開き直してください）", ""));
+  }
+}
+$("#clearPeriod").onclick = () => { $("#fromDate").value = ""; $("#toDate").value = ""; updateUI(); };
+const slash = (d) => (d || "").replace(/-/g, "/");
+let result = null; // 検索結果（この画面の中だけで持ち、端末には保存しない）
+const view = { kind: "all", filter: "all" };
+function condText(d) {
+  const p = [`期間 ${slash(d.start)}～${slash(d.end)}`];
+  if (d.name) p.push(`名前「${d.name}」`);
+  if (d.kind) p.push(`種別「${d.kind}」`);
+  if (d.worker) p.push(`作業員「${d.worker}」`);
+  return p.join("・");
+}
+// 検索してそのまま一覧を表示する
+$("#searchBtn").onclick = async () => {
+  let a = $("#fromDate").value, b = $("#toDate").value;
+  if (a && b && a > b) [a, b] = [b, a];
+  const ws = $("#workerInput"), wid = ws.value;
+  const req = { mode: "search", start: a, end: b, name: $("#nameInput").value.trim(),
+    worker: wid ? ws.selectedOptions[0].text : "", worker_id: wid, kind: $("#kindInput").value };
+  let found = null;
+  await act("データ検索", async () => {
+    const r = await runJob(req, "COCONAからデータ取得中...");
+    if (r.res.error) throw new Error(r.res.error);
+    found = r.data;
+    return { close: true };
+  }, true);
+  if (!found) return;
+  if (!found.rows.length) return note(`該当するデータはありません
+（${condText(found)}）`);
+  result = found; view.kind = "all"; view.filter = "all"; view.edit = false; openList();
+};
+
+// ── 検索結果の一覧（売掛台帳の形） ──
+// 作業日報の全項目＋売掛台帳の項目（[キー, 見出し, 書式] n=数値 c=中央 t=折り返し）
+// [キー, 見出し, 書式, 列幅(em)]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
+const COLS = [["date", "作業日", "c", 9.5], ["work_no", "作業No", "c", 7.5], ["kind", "種別", "c", 4.5], ["area", "地区", "c", 5],
+  ["customer_no", "顧客番号", "c", 6.5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 8.5],
+  ["persons", "人槽", "n", 5.5], ["volume", "処理量(㎥)", "n", 7], ["paren", "( )内記入値", "n", 7], ["main", "清掃・点検", "n", 7.5],
+  ["touyaku", "投薬", "n", 6.5], ["plate", "プレート", "n", 6.5], ["sonota", "その他", "n", 6.5], ["uriage", "売上額", "n", 7.5],
+  ["genkin", "現金入金", "n", 7.5], ["seikyu", "請求額", "n", 7.5], ["nyukin", "入金額", "n", 7.5], ["nyukin_date", "入金日", "c", 9.5],
+  ["mishu", "未収額", "n", 7.5], ["bikou", "備考", "t", 20]];
+const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
+function listRows() {
+  return result.rows.filter((r) => (view.kind === "all" || r.kind === view.kind)
+    && (view.filter === "all" || (view.filter === "mishu" ? r.mishu > 0 : r.nyukin > 0)));
+}
+function renderList() {
+  document.querySelectorAll("#kindTabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === view.kind));
+  document.querySelectorAll("#filterTabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === view.filter));
+  const rows = listRows(), body = $("#listBody");
+  $("#listCount").textContent = `${rows.length}件`;
+  body.replaceChildren(el("p", "muted", condText(result)));
+  if (!result.invoices_ok) body.appendChild(el("p", "warn", "COCONA の入金管理を開けなかったため、請求額・入金額は空欄です（アカウントの権限を確認してください）"));
+  if (!rows.length) { body.appendChild(el("p", "ledger-empty", "該当するデータはありません")); return; }
+  const t = el("table", "ledger" + (view.edit ? " editing" : "")), cg = el("colgroup");
+  COLS.forEach((c) => { const col = el("col"); col.style.width = c[3] + "em"; cg.appendChild(col); });
+  t.appendChild(cg); t.style.width = COLS.reduce((a, c) => a + c[3], 0) + "em";
+  const hr = t.insertRow();
+  COLS.forEach((c) => hr.appendChild(el("th", view.edit && EDITABLE.includes(c[0]) ? "ed" : "", c[1])));
+  rows.forEach((r) => {
+    const tr = t.insertRow();
+    COLS.forEach(([k, , f]) => {
+      const v = r[k], td = tr.insertCell();
+      td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "");
+      if (view.edit && EDITABLE.includes(k)) { editCell(td, r, k, f, tr); return; }
+      if (view.edit && k === "uriage") td.classList.add("uriage-calc");
+      td.textContent = cellText(k, f, v);
+    });
+  });
+  const tot = t.insertRow(); tot.className = "total";
+  const first = COLS.findIndex((c) => SUMS.includes(c[0]));
+  const lab = tot.insertCell(); lab.colSpan = first; lab.textContent = `合　計（${rows.length}件）`;
+  COLS.slice(first).forEach(([k]) => { const c = tot.insertCell(); c.className = "n"; c.dataset.k = k; });
+  body.appendChild(t);
+  updateTotals(rows);
+}
+function cellText(k, f, v) {
+  if (f === "n") return v === "" || v === undefined || v === null ? "" : SUMS.includes(k) ? Number(v).toLocaleString("ja-JP") : String(v);
+  return k === "date" ? slash(v) : (v ?? "");
+}
+function updateTotals(rows = listRows()) {
+  document.querySelectorAll("#listBody tr.total td[data-k]").forEach((c) => {
+    const k = c.dataset.k;
+    c.textContent = SUMS.includes(k) ? rows.reduce((s, r) => s + (Number(r[k]) || 0), 0).toLocaleString("ja-JP") : "";
+  });
+}
+// ── データ編集：COCONA の作業で直せる項目だけ入力欄にする。直した値はこの画面の中だけで持つ（COCONA への入力はまだ） ──
+// 作業日・担当・人槽・処理量・金額（清掃・点検／投薬／プレート／その他）・現金入金・入金額・入金日・備考。
+// 売上額は金額の合計、未収額は請求額－入金額で自動計算
+const EDITABLE = ["date", "tantou", "persons", "volume", "main", "touyaku", "plate", "sonota", "genkin", "nyukin", "nyukin_date", "bikou"];
+const PARTS = ["main", "touyaku", "plate", "sonota"];
+function changedCount() { return result.rows.reduce((n, r) => n + (r._orig ? EDITABLE.filter((k) => k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")).length : 0), 0); }
+function updateEditNote() {
+  const n = changedCount();
+  $("#editNote").textContent = n ? `${n}か所を直しました（COCONA にはまだ入力されません）` : "";
+}
+function editCell(td, r, k, f, tr) {
+  td.classList.add("ed");
+  const inp = el(k === "tantou" ? "select" : "input");
+  if (k === "tantou") {  // 担当：COCONA に登録されている作業員から選ぶ（表には名字を入れる）
+    const sur = (n) => n.trim().split(/[\s　]+/)[0];
+    const ws = [...$("#workerInput").options].filter((o) => o.value).map((o) => ({ id: o.value, name: o.textContent.trim() }));
+    if (r[k] && !ws.some((w) => sur(w.name) === r[k])) inp.appendChild(new Option(r[k], r[k]));
+    ws.forEach((w) => { const o = new Option(w.name, sur(w.name)); o.dataset.id = w.id; inp.appendChild(o); });
+    if (!r[k]) inp.insertBefore(new Option("", ""), inp.firstChild);
+  }
+  else if (k === "date" || k === "nyukin_date") { inp.type = "date"; inp.max = today; }
+  else { inp.type = "text"; if (f === "n") inp.inputMode = "decimal"; }
+  inp.autocomplete = "off"; inp.value = k === "nyukin_date" ? String(r[k] ?? "").replace(/\//g, "-") : r[k] ?? "";
+  const mark = () => td.classList.toggle("changed", !!r._orig && k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? ""));
+  mark();
+  inp.onchange = () => {
+    let v = String(inp.value).trim();
+    if (f === "n" && v !== "") {
+      const x = Number(v.replace(/[,，円\s]/g, "").replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
+      if (!Number.isFinite(x) || x < 0) { note("数字を入力してください"); inp.value = r[k] ?? ""; return; }
+      v = SUMS.includes(k) ? Math.round(x) : x;
+    }
+    if (k === "date" && !v) { note("作業日は空にできません"); inp.value = r[k]; return; }
+    r._orig = r._orig || {};
+    if (!(k in r._orig)) r._orig[k] = r[k];
+    if (PARTS.includes(k) && !("uriage" in r._orig)) r._orig.uriage = r.uriage;
+    if (k === "nyukin_date") v = v.replace(/-/g, "/");  // 入金日は COCONA の形（yyyy/mm/dd）で持つ
+    if (k === "nyukin" && !("mishu" in r._orig)) r._orig.mishu = r.mishu;
+    r[k] = v; inp.value = k === "nyukin_date" ? v.replace(/\//g, "-") : v;
+    if (k === "tantou") r.tantou_id = inp.selectedOptions[0]?.dataset.id || "";
+    if (PARTS.includes(k)) {  // 売上額＝4つの金額の合計
+      const sum = PARTS.reduce((s, p) => s + (Number(r[p]) || 0), 0), any = PARTS.some((p) => r[p] !== "" && r[p] !== undefined && r[p] !== null);
+      r.uriage = any ? sum : "";
+      const uc = tr.cells[COLS.findIndex((c) => c[0] === "uriage")];
+      uc.textContent = cellText("uriage", "n", r.uriage);
+      uc.classList.toggle("changed", String(r._orig.uriage ?? "") !== String(r.uriage ?? ""));
+    }
+    if (k === "nyukin" && r.seikyu !== "" && r.seikyu !== undefined && r.seikyu !== null) {  // 未収額＝請求額－入金額
+      r.mishu = Math.max(0, (Number(r.seikyu) || 0) - (Number(r.nyukin) || 0));
+      const mc = tr.cells[COLS.findIndex((c) => c[0] === "mishu")];
+      mc.textContent = cellText("mishu", "n", r.mishu);
+      mc.classList.toggle("mishu", r.mishu > 0);
+      mc.classList.toggle("changed", String(r._orig.mishu ?? "") !== String(r.mishu ?? ""));
+    }
+    mark(); updateTotals(); updateEditNote();
+  };
+  td.appendChild(inp);
+}
+function setEdit(on) {
+  view.edit = on;
+  $("#editBtn").textContent = on ? "データ保存" : "データ編集";
+  $("#editNote").classList.toggle("hidden", !on);
+  if (on) updateEditNote();
+  const y = $("#listBody").scrollTop, x = $("#listBody").scrollLeft;
+  renderList(); $("#listBody").scrollTop = y; $("#listBody").scrollLeft = x;
+}
+// データ保存：直した値があれば、COCONA へ送るか確認する（キャンセルなら編集を続ける）
+$("#editBtn").onclick = async () => {
+  if (!view.edit) return setEdit(true);
+  if (changedCount()) {
+    if (!(await ask("この内容でCOCONAにデータ送信しますか？", "データ送信"))) return;
+    await note("COCONA へのデータ送信はまだ作っていません。" + String.fromCharCode(10) + "直した値はこの画面の中にだけ残ります。");
+  }
+  setEdit(false);
+};
+function openList() {
+  $("#listTitle").textContent = `検索結果（${result.rows.length}件）`;
+  $("#editBtn").textContent = view.edit ? "データ保存" : "データ編集"; $("#editNote").classList.toggle("hidden", !view.edit);
+  renderList(); $("#listScreen").classList.remove("hidden"); $("#listBody").scrollTop = 0;
+}
+document.querySelectorAll("#kindTabs button").forEach((b) => b.onclick = () => { view.kind = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
+document.querySelectorAll("#filterTabs button").forEach((b) => b.onclick = () => { view.filter = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
+// 検索に戻る：直した値があれば、保存されていない（COCONA に入っていない）ことを確認してから戻る
+$("#listClose").onclick = async () => {
+  if (result && changedCount() && !(await ask("データは保存されていません" + String.fromCharCode(10) + "検索に戻りますか？", "検索に戻る"))) return;
+  $("#listScreen").classList.add("hidden");
+};
+// メール送信：表示中（タブで絞り込んだ）の一覧を Excel にして、設定の送信先へ送る
+$("#listMail").onclick = async () => {
+  const to = mailTo();
+  if (!to.length) return note("右上の歯車（設定）から送信先メールアドレスを登録してください");
+  const rows = listRows();
+  if (!rows.length) return note("表示中のデータがありません");
+  const kind = view.kind === "all" ? "すべて" : view.kind, flt = { all: "すべて", mishu: "未収のみ", nyukin: "入金のみ" }[view.filter];
+  if (!(await ask(`表示中の検索結果（${kind}・${flt} ${rows.length}件）を Excel ファイルにして送信します。
+
+送信先：${to.join("、")}`, "送信"))) return;
+  act("メール送信", async () => {
+    const r = await runJob({ mode: "search_mail", mail_to: to, search: { start: result.start, end: result.end, name: result.name,
+      worker: result.worker, kind: view.kind, filter: view.filter, rows } }, "メールを送信中…");
+    if (r.res.error) throw new Error(r.res.error);
+    return `メールを送信しました（${r.res.mail_sent}件）`;
+  });
+};
+// 閉じる：検索結果を消して終了画面にする（設定・作業員の一覧は残す）
+$("#closeApp").onclick = () => {
+  if (busy) return;
+  result = null; $("#listBody").replaceChildren(); $("#listScreen").classList.add("hidden");
+  $("#quitScreen").classList.remove("hidden");
+  try { window.close(); } catch {}
+};
+$("#restart").onclick = () => location.reload();
+
+// ── 日付の欄：押すとアプリ独自のカレンダーを開く ──
+const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const cal = { y: 0, m: 0, sel: "" };
+const ymd = (y, m, d) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+function renderCal() {
+  $("#calTitle").textContent = `${cal.y}年${cal.m + 1}月`;
+  const g = $("#calGrid"); g.replaceChildren();
+  ["日", "月", "火", "水", "木", "金", "土"].forEach((w, i) => g.appendChild(el("div", "wd" + (i === 0 ? " sun" : i === 6 ? " sat" : ""), w)));
+  const first = new Date(cal.y, cal.m, 1).getDay(), days = new Date(cal.y, cal.m + 1, 0).getDate();
+  for (let i = 0; i < first; i++) g.appendChild(el("div"));
+  for (let d = 1; d <= days; d++) {
+    const v = ymd(cal.y, cal.m, d), wd = (first + d - 1) % 7;
+    // 終了日を選ぶときは、開始日と終了日を青の塗りつぶし、その間の日を青い枠で表示する
+    const from = calTarget === "#toDate" ? $("#fromDate").value : "";
+    const inRange = from && cal.sel && v > from && v < cal.sel, isEnd = v === cal.sel || (from && v === from);
+    const b = el("button", (wd === 0 ? "sun" : wd === 6 ? "sat" : "") + (inRange ? " range" : "") + (v === today ? " today" : "") + (isEnd ? " sel" : ""), String(d));
+    if (v > today) b.disabled = true; // 明日以降の日は選べない（グレー表示）。今日は選べる
+    else b.onclick = () => { cal.sel = v; renderCal(); };
+    g.appendChild(b);
+  }
+}
+function moveCal(n) { const d = new Date(cal.y, cal.m + n, 1); cal.y = d.getFullYear(); cal.m = d.getMonth(); renderCal(); }
+$("#calPrev").onclick = () => moveCal(-1);
+$("#calNext").onclick = () => moveCal(1);
+$("#calCancel").onclick = () => $("#dateDlg").close();
+let calTarget = "#fromDate";
+// 開始日を選ぶと終了日も同じ日にする（終了日は必要なら後の日に変える）。終了日は開始日より前にできない
+$("#calOk").onclick = () => {
+  if (!cal.sel) { $("#dateDlg").close(); return; }
+  if (calTarget === "#toDate" && $("#fromDate").value && cal.sel < $("#fromDate").value) return note("終了日は開始日以降の日を選んでください");
+  $(calTarget).value = cal.sel;
+  if (calTarget === "#fromDate") $("#toDate").value = cal.sel;
+  $("#dateDlg").close(); updateUI();
+};
+[["#fromDate", "開始日を選ぶ"], ["#toDate", "終了日を選ぶ"]].forEach(([q, head]) => {
+  $(q).addEventListener("mousedown", (e) => e.preventDefault());
+  $(q).onclick = (e) => {
+    e.preventDefault(); calTarget = q; $("#calHead").textContent = head;
+    cal.sel = $(q).value || today;
+    const [y, m] = cal.sel.split("-").map(Number); cal.y = y; cal.m = m - 1;
+    renderCal(); $("#dateDlg").showModal();
+  };
+});
+updateUI();
+loadWorkers();
