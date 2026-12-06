@@ -122,6 +122,8 @@
     font: inherit; background: #fff; color: #000; min-width: 5em; }
   .ledger.editing td.n input { text-align: right; width: 6.5em; min-width: 0; }
   .ledger.editing td.c input[type=text] { width: 6em; min-width: 0; text-align: center; }
+  .ledger.editing td.ed select { width: 100%; min-width: 7.5em; border: 1px solid #b8a35a; border-radius: 4px; padding: 5px 4px; font: inherit; background: #fff; color: #000; }
+  .ledger.editing td.changed select { border-color: #e07b00; font-weight: 700; }
   .ledger.editing td.ed input[type=date] { min-width: 9.5em; }
   .ledger.editing td.bikou input { min-width: 18em; }
   .ledger.editing td.ed input:focus { outline: 2px solid #0b63c5; border-color: #0b63c5; }
@@ -133,7 +135,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/06-x</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/06-y</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -557,14 +559,21 @@ function updateEditNote() {
 }
 function editCell(td, r, k, f, tr) {
   td.classList.add("ed");
-  const inp = el("input");
-  if (k === "date") { inp.type = "date"; inp.max = today; }
-  else { inp.type = "text"; if (f === "n") inp.inputMode = "decimal"; if (k === "tantou") inp.setAttribute("list", "tantouList"); }
+  const inp = el(k === "tantou" ? "select" : "input");
+  if (k === "tantou") {  // 担当：COCONA に登録されている作業員から選ぶ（表には名字を入れる）
+    const sur = (n) => n.trim().split(/[\s　]+/)[0];
+    const ws = [...$("#workerInput").options].filter((o) => o.value).map((o) => ({ id: o.value, name: o.textContent.trim() }));
+    if (r[k] && !ws.some((w) => sur(w.name) === r[k])) inp.appendChild(new Option(r[k], r[k]));
+    ws.forEach((w) => { const o = new Option(w.name, sur(w.name)); o.dataset.id = w.id; inp.appendChild(o); });
+    if (!r[k]) inp.insertBefore(new Option("", ""), inp.firstChild);
+  }
+  else if (k === "date") { inp.type = "date"; inp.max = today; }
+  else { inp.type = "text"; if (f === "n") inp.inputMode = "decimal"; }
   inp.autocomplete = "off"; inp.value = r[k] ?? "";
   const mark = () => td.classList.toggle("changed", !!r._orig && k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? ""));
   mark();
   inp.onchange = () => {
-    let v = inp.value.trim();
+    let v = String(inp.value).trim();
     if (f === "n" && v !== "") {
       const x = Number(v.replace(/[,，円\s]/g, "").replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
       if (!Number.isFinite(x) || x < 0) { note("数字を入力してください"); inp.value = r[k] ?? ""; return; }
@@ -575,6 +584,7 @@ function editCell(td, r, k, f, tr) {
     if (!(k in r._orig)) r._orig[k] = r[k];
     if (PARTS.includes(k) && !("uriage" in r._orig)) r._orig.uriage = r.uriage;
     r[k] = v; inp.value = v;
+    if (k === "tantou") r.tantou_id = inp.selectedOptions[0]?.dataset.id || "";
     if (PARTS.includes(k)) {  // 売上額＝4つの金額の合計
       const sum = PARTS.reduce((s, p) => s + (Number(r[p]) || 0), 0), any = PARTS.some((p) => r[p] !== "" && r[p] !== undefined && r[p] !== null);
       r.uriage = any ? sum : "";
@@ -590,12 +600,7 @@ function setEdit(on) {
   view.edit = on;
   $("#editBtn").textContent = on ? "データ保存" : "データ編集";
   $("#editNote").classList.toggle("hidden", !on);
-  if (on) {  // 担当の候補（作業員の一覧の名字）
-    let dl = $("#tantouList");
-    if (!dl) { dl = el("datalist"); dl.id = "tantouList"; document.body.appendChild(dl); }
-    dl.replaceChildren(...[...new Set([...$("#workerInput").options].map((o) => o.value ? o.textContent.trim().split(/[\s　]+/)[0] : "").filter(Boolean))].map((n) => new Option(n)));
-    updateEditNote();
-  }
+  if (on) updateEditNote();
   const y = $("#listBody").scrollTop, x = $("#listBody").scrollLeft;
   renderList(); $("#listBody").scrollTop = y; $("#listBody").scrollLeft = x;
 }
