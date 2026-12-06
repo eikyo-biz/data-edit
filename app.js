@@ -189,7 +189,7 @@ async function act(title, fn, stoppable = false) {
   finally { busy = false; updateUI(); }
 }
 
-// ── データ検索（初期画面）：期間・名前・作業員のどれか1つでも入力されたら「検索する」を押せる ──
+// ── データ検索（初期画面）：期間・名前・担当のどれか1つでも入力されたら「検索する」を押せる ──
 function filled() { return !!($("#fromDate").value || $("#toDate").value || $("#nameInput").value.trim() || $("#workerInput").value); }
 function updateUI() {
   const c = cfg();
@@ -237,7 +237,7 @@ function condText(d) {
   const p = [`期間 ${slash(d.start)}～${slash(d.end)}`];
   if (d.name) p.push(`名前「${d.name}」`);
   if (d.kind) p.push(`種別「${d.kind}」`);
-  if (d.worker) p.push(`作業員「${d.worker}」`);
+  if (d.worker) p.push(`担当「${d.worker}」`);
   return p.join("・");
 }
 // 検索してそのまま一覧を表示する

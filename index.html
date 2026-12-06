@@ -135,7 +135,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/07-i</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/07-j</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -166,7 +166,7 @@
     <input type="search" class="wide" id="nameInput" name="dedit_keyword" autocomplete="off" data-lpignore="true" data-form-type="other" placeholder="例：高橋">
     <label for="kindInput">種別</label>
     <select class="wide" id="kindInput"><option value="">すべて</option><option value="点検">点検</option><option value="清掃">清掃</option><option value="その他">その他</option></select>
-    <label for="workerInput">作業員</label>
+    <label for="workerInput">担当</label>
     <select class="wide" id="workerInput" disabled><option value="">読み込み中…</option></select>
     <button id="searchBtn" class="primary" disabled>検索する</button>
     <p class="warn" id="why" style="margin:8px 0 0"></p>
@@ -236,6 +236,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1207-i"></script>
+<script src="app.js?v=1207-j"></script>
 </body>
 </html>
