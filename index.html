@@ -135,7 +135,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/07-a</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/07-b</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -549,8 +549,9 @@ function updateTotals(rows = listRows()) {
   });
 }
 // ── データ編集：COCONA の作業で直せる項目だけ入力欄にする。直した値はこの画面の中だけで持つ（COCONA への入力はまだ） ──
-// 作業日・担当・人槽・処理量・金額（清掃・点検／投薬／プレート／その他）・備考。売上額は金額の合計で自動計算
-const EDITABLE = ["date", "tantou", "persons", "volume", "main", "touyaku", "plate", "sonota", "bikou"];
+// 作業日・担当・人槽・処理量・金額（清掃・点検／投薬／プレート／その他）・現金入金・入金額・入金日・備考。
+// 売上額は金額の合計、未収額は請求額－入金額で自動計算
+const EDITABLE = ["date", "tantou", "persons", "volume", "main", "touyaku", "plate", "sonota", "genkin", "nyukin", "nyukin_date", "bikou"];
 const PARTS = ["main", "touyaku", "plate", "sonota"];
 function changedCount() { return result.rows.reduce((n, r) => n + (r._orig ? EDITABLE.filter((k) => k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")).length : 0), 0); }
 function updateEditNote() {
@@ -567,9 +568,9 @@ function editCell(td, r, k, f, tr) {
     ws.forEach((w) => { const o = new Option(w.name, sur(w.name)); o.dataset.id = w.id; inp.appendChild(o); });
     if (!r[k]) inp.insertBefore(new Option("", ""), inp.firstChild);
   }
-  else if (k === "date") { inp.type = "date"; inp.max = today; }
+  else if (k === "date" || k === "nyukin_date") { inp.type = "date"; inp.max = today; }
   else { inp.type = "text"; if (f === "n") inp.inputMode = "decimal"; }
-  inp.autocomplete = "off"; inp.value = r[k] ?? "";
+  inp.autocomplete = "off"; inp.value = k === "nyukin_date" ? String(r[k] ?? "").replace(/\//g, "-") : r[k] ?? "";
   const mark = () => td.classList.toggle("changed", !!r._orig && k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? ""));
   mark();
   inp.onchange = () => {
@@ -583,7 +584,9 @@ function editCell(td, r, k, f, tr) {
     r._orig = r._orig || {};
     if (!(k in r._orig)) r._orig[k] = r[k];
     if (PARTS.includes(k) && !("uriage" in r._orig)) r._orig.uriage = r.uriage;
-    r[k] = v; inp.value = v;
+    if (k === "nyukin_date") v = v.replace(/-/g, "/");  // 入金日は COCONA の形（yyyy/mm/dd）で持つ
+    if (k === "nyukin" && !("mishu" in r._orig)) r._orig.mishu = r.mishu;
+    r[k] = v; inp.value = k === "nyukin_date" ? v.replace(/\//g, "-") : v;
     if (k === "tantou") r.tantou_id = inp.selectedOptions[0]?.dataset.id || "";
     if (PARTS.includes(k)) {  // 売上額＝4つの金額の合計
       const sum = PARTS.reduce((s, p) => s + (Number(r[p]) || 0), 0), any = PARTS.some((p) => r[p] !== "" && r[p] !== undefined && r[p] !== null);
@@ -591,6 +594,13 @@ function editCell(td, r, k, f, tr) {
       const uc = tr.cells[COLS.findIndex((c) => c[0] === "uriage")];
       uc.textContent = cellText("uriage", "n", r.uriage);
       uc.classList.toggle("changed", String(r._orig.uriage ?? "") !== String(r.uriage ?? ""));
+    }
+    if (k === "nyukin" && r.seikyu !== "" && r.seikyu !== undefined && r.seikyu !== null) {  // 未収額＝請求額－入金額
+      r.mishu = Math.max(0, (Number(r.seikyu) || 0) - (Number(r.nyukin) || 0));
+      const mc = tr.cells[COLS.findIndex((c) => c[0] === "mishu")];
+      mc.textContent = cellText("mishu", "n", r.mishu);
+      mc.classList.toggle("mishu", r.mishu > 0);
+      mc.classList.toggle("changed", String(r._orig.mishu ?? "") !== String(r.mishu ?? ""));
     }
     mark(); updateTotals(); updateEditNote();
   };
