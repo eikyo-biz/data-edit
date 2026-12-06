@@ -28,7 +28,7 @@
   header h1 { font-size: 1.2rem; margin: 0; }
   header small { font-weight: 400; font-size: .75rem; color: var(--sub); }
   main { max-width: var(--maxw); margin: 0 auto; padding: 16px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 26px 28px; margin-bottom: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px 28px 44px; margin-bottom: 18px; }
   .card h2 { font-size: 1.05rem; margin: 0 0 8px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   button { appearance: none; border: 2px solid var(--line-strong); background: var(--card); color: var(--ink);
@@ -42,6 +42,7 @@
   input[type=text], input[type=password], input[type=date] { padding: 10px; font-size: 1rem; font-family: inherit;
     border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
   input[type=date] { cursor: pointer; }
+  select { padding: 10px; font-size: 1rem; font-family: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
   input[type=date][readonly]::-webkit-calendar-picker-indicator { display: block; opacity: 1; visibility: visible; cursor: pointer; }
   .wide { width: 100%; }
   .muted { color: var(--sub); font-size: .9rem; }
@@ -96,7 +97,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>データ編集 <small>Ver 12/06-a</small></h1>
+  <h1>データ編集 <small>Ver 12/06-b</small></h1>
   <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
   </button>
@@ -112,12 +113,12 @@
       <input type="date" id="fromDate" aria-label="開始日" readonly>
       <span>～</span>
       <input type="date" id="toDate" aria-label="終了日" readonly>
-      <button id="clearPeriod" class="small">期間を消す</button>
+      <button id="clearPeriod" class="small">期間クリア</button>
     </div>
     <label for="nameInput">名前（得意先・設置場所名の一部）</label>
     <input type="text" class="wide" id="nameInput" autocomplete="off" placeholder="例：下田">
-    <label for="workerInput">作業員（担当者名の一部）</label>
-    <input type="text" class="wide" id="workerInput" autocomplete="off" placeholder="例：岩淵">
+    <label for="workerInput">作業員</label>
+    <select class="wide" id="workerInput" disabled><option value="">読み込み中…</option></select>
     <button id="searchBtn" class="primary" disabled>検索する</button>
     <p class="warn" id="why" style="margin:8px 0 0"></p>
   </section>
@@ -212,6 +213,7 @@ $("#saveCfg").onclick = () => {
   store.set("dedit_repo", repo); store.set("dedit_token", token);
   if (!storageOk) note("このブラウザでは設定を保存できません。シークレットモードを使っていないか確認してください。");
   $("#settingsDlg").close(); updateUI();
+  if ($("#workerInput").disabled) loadWorkers();
 };
 
 // ── サーバー通信（応答に顧客データが入るので no-store でキャッシュに残さない） ──
@@ -282,14 +284,16 @@ async function stopRun(branch) {
   })();
 }
 // 一時ブランチに依頼を置いて処理を起動し、結果を受け取って、送信データと処理記録を消す
-async function runJob(request, stageText, limitSec = 900) {
+// quiet=true は裏で動かす処理（進行表示・キャンセルボタンと連動しない）
+async function runJob(request, stageText, limitSec = 900, quiet = false) {
+  const P = quiet ? { set() {}, noStop() {} } : prog, stop = () => !quiet && cancelJob;
   const n = new Date(), p2 = (x) => String(x).padStart(2, "0");
   const jobId = `${n.getFullYear()}${p2(n.getMonth() + 1)}${p2(n.getDate())}${p2(n.getHours())}${p2(n.getMinutes())}${p2(n.getSeconds())}-` + Math.random().toString(36).slice(2, 6).padEnd(4, "0");
   const branch = `job/${jobId}`;
   let runId = null, sent = false, wake = null;
   try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   try {
-    prog.set(8, stageText);
+    P.set(8, stageText);
     const main = await gh("/git/ref/heads/main");
     const base = await gh(`/git/commits/${main.object.sha}`);
     const tree = [{ path: "in/request.json", mode: "100644", type: "blob", content: JSON.stringify(request) }];
@@ -297,25 +301,25 @@ async function runJob(request, stageText, limitSec = 900) {
     const c = await gh("/git/commits", { method: "POST", body: { message: `job ${jobId}`, tree: t.sha, parents: [main.object.sha] } });
     await gh("/git/refs", { method: "POST", body: { ref: `refs/heads/${branch}`, sha: c.sha } });
     sent = true;
-    if (cancelJob) throw CANCELLED;
+    if (stop()) throw CANCELLED;
     await gh(`/actions/workflows/${WORKFLOW}/dispatches`, { method: "POST", body: { ref: branch, inputs: { job_id: jobId } } });
     const r0 = Date.now(); let run = null;
     while (true) {
       await sleep(3000);
-      if (cancelJob) throw CANCELLED;
+      if (stop()) throw CANCELLED;
       const sec = (Date.now() - r0) / 1000;
       if (sec > limitSec) throw new Error(`時間切れ（${Math.round(limitSec / 60)}分）`);
-      prog.set(15 + 70 * (1 - Math.exp(-sec / 90)), stageText);
+      P.set(15 + 70 * (1 - Math.exp(-sec / 90)), stageText);
       const rs = await gh(`/actions/workflows/${WORKFLOW}/runs?branch=${encodeURIComponent(branch)}&per_page=5`);
       run = rs.workflow_runs[0];
       if (!run) continue;
       runId = run.id;
       if (run.status === "completed") break;
     }
-    if (cancelJob) throw CANCELLED;
-    prog.noStop();
+    if (stop()) throw CANCELLED;
+    P.noStop();
     if (run.conclusion !== "success") throw new Error(`処理に失敗しました（${run.conclusion}）。\nしばらくしてからもう一度お試しください。続く場合は管理者に連絡してください。`);
-    prog.set(90, "結果を受信中…");
+    P.set(90, "結果を受信中…");
     const ref = await gh(`/git/ref/heads/${branch}`);
     const head = await gh(`/git/commits/${ref.object.sha}`);
     const files = (await gh(`/git/trees/${head.tree.sha}?recursive=1`)).tree.filter((x) => x.path.startsWith("out/"));
@@ -323,7 +327,7 @@ async function runJob(request, stageText, limitSec = 900) {
     const json = async (name) => JSON.parse(new TextDecoder().decode(await get(files.find((x) => x.path === name).sha)));
     const out = { res: await json("out/result.json") };
     if (files.some((x) => x.path === "out/data.json")) out.data = await json("out/data.json");
-    prog.set(97, "送信データを削除中…");
+    P.set(97, "送信データを削除中…");
     await gh(`/actions/runs/${runId}`, { method: "DELETE", allow404: true });
     await gh(`/git/refs/heads/${branch}`, { method: "DELETE", allow404: true });
     return out;
@@ -345,13 +349,29 @@ async function act(title, fn, stoppable = false) {
 }
 
 // ── データ検索（初期画面）：期間・名前・作業員のどれか1つでも入力されたら「検索する」を押せる ──
-function filled() { return !!($("#fromDate").value || $("#toDate").value || $("#nameInput").value.trim() || $("#workerInput").value.trim()); }
+function filled() { return !!($("#fromDate").value || $("#toDate").value || $("#nameInput").value.trim() || $("#workerInput").value); }
 function updateUI() {
   const c = cfg();
   $("#searchBtn").disabled = busy || !c.token || !filled();
   $("#why").textContent = c.token ? "" : "※ 右上の歯車から「GitHub アクセストークン」を入力して保存してください";
 }
-["#nameInput", "#workerInput"].forEach((q) => $(q).addEventListener("input", updateUI));
+$("#nameInput").addEventListener("input", updateUI);
+$("#workerInput").addEventListener("change", updateUI);
+// 作業員のプルダウン：アプリを開いたときに COCONA の作業担当者の一覧を読み込む（端末には保存しない）
+async function loadWorkers() {
+  const sel = $("#workerInput");
+  if (!cfg().token) { sel.replaceChildren(new Option("（設定のあとで読み込みます）", "")); sel.disabled = true; return; }
+  sel.replaceChildren(new Option("読み込み中…", "")); sel.disabled = true;
+  try {
+    const r = await runJob({ mode: "workers" }, "", 300, true);
+    if (r.res.error) throw new Error(r.res.error);
+    sel.replaceChildren(new Option("（指定しない）", ""), ...r.data.workers.map((w) => new Option(w.name, w.id)));
+    sel.disabled = false;
+  } catch (e) {
+    sel.replaceChildren(new Option("読み込めませんでした（開き直してください）", ""));
+  }
+  updateUI();
+}
 $("#clearPeriod").onclick = () => { $("#fromDate").value = ""; $("#toDate").value = ""; updateUI(); };
 const slash = (d) => (d || "").replace(/-/g, "/");
 let result = null; // 検索結果（この画面の中だけで持ち、端末には保存しない）
@@ -365,7 +385,9 @@ function condText(d) {
 $("#searchBtn").onclick = () => {
   let a = $("#fromDate").value, b = $("#toDate").value;
   if (a && b && a > b) [a, b] = [b, a];
-  const req = { mode: "search", start: a, end: b, name: $("#nameInput").value.trim(), worker: $("#workerInput").value.trim() };
+  const ws = $("#workerInput"), wid = ws.value;
+  const req = { mode: "search", start: a, end: b, name: $("#nameInput").value.trim(),
+    worker: wid ? ws.selectedOptions[0].text : "", worker_id: wid };
   act("データ検索", async () => {
     const r = await runJob(req, a || b ? "COCONA から検索中…" : "COCONA から検索中（過去1年間）…");
     if (r.res.error) throw new Error(r.res.error);
@@ -445,6 +467,7 @@ $("#calOk").onclick = () => { if (cal.sel) $(calTarget).value = cal.sel; $("#dat
   };
 });
 updateUI();
+loadWorkers();
 </script>
 </body>
 </html>
