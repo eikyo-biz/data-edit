@@ -38,6 +38,8 @@
   button:disabled { opacity: .45; cursor: default; }
   .icon-btn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; border-width: 1px; }
   .icon-btn svg { width: 24px; height: 24px; }
+  .close-btn { padding: 8px 16px; border-width: 1px; font-weight: 600; }
+  .quit-screen { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; text-align: center; padding: 24px; }
   label { display: block; font-size: .9rem; color: var(--sub); margin: 16px 0 4px; }
   input[type=text], input[type=password], input[type=date] { padding: 10px; font-size: 1rem; font-family: inherit;
     border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
@@ -104,11 +106,20 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>データ編集 <small>Ver 12/06-i</small></h1>
-  <button class="icon-btn" id="openSettings" aria-label="設定">
+  <h1>データ編集 <small>Ver 12/06-j</small></h1>
+<div class="row" style="flex-wrap:nowrap;gap:8px">
+    <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
   </button>
+    <button id="closeApp" class="close-btn">閉じる</button>
+  </div>
 </div></header>
+
+<div id="quitScreen" class="quit-screen hidden"><div>
+  <p style="font-size:1.4rem;font-weight:700;margin:0 0 8px">閉じました</p>
+  <p class="muted">この画面を閉じてください。</p>
+  <button id="restart" class="primary">もう一度使う</button>
+</div></div>
 
 <!-- 初期画面：データ検索 -->
 <main>
@@ -124,6 +135,8 @@
     </div>
     <label for="nameInput">名前（得意先・設置場所名の一部）</label>
     <input type="search" class="wide" id="nameInput" name="dedit_keyword" autocomplete="off" data-lpignore="true" data-form-type="other" placeholder="例：下田">
+    <label for="kindInput">種別</label>
+    <select class="wide" id="kindInput"><option value="">すべて</option><option value="点検">点検</option><option value="清掃">清掃</option><option value="その他">その他</option></select>
     <label for="workerInput">作業員</label>
     <select class="wide" id="workerInput" disabled><option value="">読み込み中…</option></select>
     <button id="searchBtn" class="primary" disabled>検索する</button>
@@ -404,6 +417,7 @@ const view = { kind: "all", filter: "all" };
 function condText(d) {
   const p = [`期間 ${slash(d.start)}～${slash(d.end)}`];
   if (d.name) p.push(`名前「${d.name}」`);
+  if (d.kind) p.push(`種別「${d.kind}」`);
   if (d.worker) p.push(`作業員「${d.worker}」`);
   return p.join("・");
 }
@@ -413,7 +427,7 @@ $("#searchBtn").onclick = async () => {
   if (a && b && a > b) [a, b] = [b, a];
   const ws = $("#workerInput"), wid = ws.value;
   const req = { mode: "search", start: a, end: b, name: $("#nameInput").value.trim(),
-    worker: wid ? ws.selectedOptions[0].text : "", worker_id: wid };
+    worker: wid ? ws.selectedOptions[0].text : "", worker_id: wid, kind: $("#kindInput").value };
   let found = null;
   await act("データ検索", async () => {
     const r = await runJob(req, "COCONAからデータ取得中...");
@@ -472,6 +486,14 @@ function openList() {
 document.querySelectorAll("#kindTabs button").forEach((b) => b.onclick = () => { view.kind = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
 document.querySelectorAll("#filterTabs button").forEach((b) => b.onclick = () => { view.filter = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
 $("#listClose").onclick = () => $("#listScreen").classList.add("hidden");
+// 閉じる：検索結果を消して終了画面にする（設定・作業員の一覧は残す）
+$("#closeApp").onclick = () => {
+  if (busy) return;
+  result = null; $("#listBody").replaceChildren(); $("#listScreen").classList.add("hidden");
+  $("#quitScreen").classList.remove("hidden");
+  try { window.close(); } catch {}
+};
+$("#restart").onclick = () => location.reload();
 
 // ── 日付の欄：押すとアプリ独自のカレンダーを開く ──
 const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
