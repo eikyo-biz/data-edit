@@ -41,6 +41,8 @@
   label { display: block; font-size: .9rem; color: var(--sub); margin: 16px 0 4px; }
   input[type=text], input[type=password], input[type=date] { padding: 10px; font-size: 1rem; font-family: inherit;
     border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  input[type=search] { padding: 10px; font-size: 1rem; font-family: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  input.secret { -webkit-text-security: disc; }
   input[type=date] { cursor: pointer; }
   select { padding: 10px; font-size: 1rem; font-family: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
   input[type=date][readonly]::-webkit-calendar-picker-indicator { display: block; opacity: 1; visibility: visible; cursor: pointer; }
@@ -97,7 +99,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>データ編集 <small>Ver 12/06-b</small></h1>
+  <h1>データ編集 <small>Ver 12/06-c</small></h1>
   <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
   </button>
@@ -116,7 +118,7 @@
       <button id="clearPeriod" class="small">期間クリア</button>
     </div>
     <label for="nameInput">名前（得意先・設置場所名の一部）</label>
-    <input type="text" class="wide" id="nameInput" autocomplete="off" placeholder="例：下田">
+    <input type="search" class="wide" id="nameInput" name="dedit_keyword" autocomplete="off" data-lpignore="true" data-form-type="other" placeholder="例：下田">
     <label for="workerInput">作業員</label>
     <select class="wide" id="workerInput" disabled><option value="">読み込み中…</option></select>
     <button id="searchBtn" class="primary" disabled>検索する</button>
@@ -143,9 +145,10 @@
   <div class="dlg-body">
     <p class="muted" style="margin:0">設定はこの端末のブラウザ内にだけ保存されます。</p>
     <label for="repo">処理用リポジトリ（ユーザー名/リポジトリ名）</label>
-    <input type="text" class="wide" id="repo" autocomplete="off">
+    <input type="text" class="wide" id="repo" name="dedit_repo" autocomplete="off" data-form-type="other">
     <label for="token">GitHub アクセストークン</label>
-    <input type="password" class="wide" id="token" autocomplete="off">
+    <!-- type=password にすると Chrome がログイン画面と見なし、検索欄に保存済みのID（URL）を自動入力するので、文字を隠すだけにする -->
+    <input type="text" class="wide secret" id="token" name="dedit_secret" autocomplete="off" data-form-type="other" spellcheck="false">
   </div>
   <div class="dlg-foot"><button id="cancelCfg">キャンセル</button><button id="saveCfg" class="primary">保存</button></div>
 </dialog>
@@ -357,20 +360,36 @@ function updateUI() {
 }
 $("#nameInput").addEventListener("input", updateUI);
 $("#workerInput").addEventListener("change", updateUI);
-// 作業員のプルダウン：アプリを開いたときに COCONA の作業担当者の一覧を読み込む（端末には保存しない）
+// 作業員のプルダウン：処理用リポジトリの workers.json（前回の一覧）をすぐに表示し、
+// 裏で COCONA の作業担当者の一覧を読み込んで、変わっていたらプルダウンと workers.json を更新する
+const WORKERS = "workers.json";
+function setWorkers(list) {
+  const sel = $("#workerInput"), cur = sel.value;
+  sel.replaceChildren(new Option("（指定しない）", ""), ...list.map((w) => new Option(w.name, w.id)));
+  if (list.some((w) => w.id === cur)) sel.value = cur;
+  sel.disabled = false; updateUI();
+}
 async function loadWorkers() {
   const sel = $("#workerInput");
   if (!cfg().token) { sel.replaceChildren(new Option("（設定のあとで読み込みます）", "")); sel.disabled = true; return; }
-  sel.replaceChildren(new Option("読み込み中…", "")); sel.disabled = true;
+  let saved = null, sha;
+  try {
+    const f = await gh(`/contents/${WORKERS}?ref=main`, { allow404: true });
+    if (f) { saved = JSON.parse(new TextDecoder().decode(unb64(f.content))); sha = f.sha; setWorkers(saved); }
+  } catch {}
+  if (!saved) { sel.replaceChildren(new Option("読み込み中…", "")); sel.disabled = true; }
   try {
     const r = await runJob({ mode: "workers" }, "", 300, true);
     if (r.res.error) throw new Error(r.res.error);
-    sel.replaceChildren(new Option("（指定しない）", ""), ...r.data.workers.map((w) => new Option(w.name, w.id)));
-    sel.disabled = false;
+    const latest = r.data.workers;
+    if (JSON.stringify(latest) === JSON.stringify(saved)) return;
+    setWorkers(latest);
+    const body = JSON.stringify(latest, null, 1) + String.fromCharCode(10);
+    await gh(`/contents/${WORKERS}`, { method: "PUT", body: { message: "作業員の一覧を更新", branch: "main", sha,
+      content: btoa(String.fromCharCode(...new TextEncoder().encode(body))) } });
   } catch (e) {
-    sel.replaceChildren(new Option("読み込めませんでした（開き直してください）", ""));
+    if (!saved) sel.replaceChildren(new Option("読み込めませんでした（開き直してください）", ""));
   }
-  updateUI();
 }
 $("#clearPeriod").onclick = () => { $("#fromDate").value = ""; $("#toDate").value = ""; updateUI(); };
 const slash = (d) => (d || "").replace(/-/g, "/");
