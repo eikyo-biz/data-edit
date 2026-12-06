@@ -306,7 +306,7 @@ function renderList() {
 }
 function cellText(k, f, v) {
   if (f === "n") return v === "" || v === undefined || v === null ? "" : SUMS.includes(k) ? Number(v).toLocaleString("ja-JP") : String(v);
-  if (k === "area") return String(v ?? "").replace(/営業所$/, "");  // 地区は列からはみ出さないよう「◯◯営業所」の「営業所」を表示しない
+  if (k === "area") return String(v ?? "").trim().replace(/(営業所|支店)$/, "");  // 地区は列からはみ出さないよう「◯◯営業所」「◯◯支店」の「営業所」「支店」を表示しない
   return k === "date" ? slash(v) : (v ?? "");
 }
 function updateTotals(rows = listRows()) {
