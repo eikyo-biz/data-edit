@@ -35,6 +35,11 @@
     border-radius: 10px; padding: 12px 16px; font-size: 1rem; cursor: pointer; font-family: inherit; }
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   button.small { padding: 4px 10px; font-size: .9rem; border-width: 1px; }
+  button.green { background: #1e7b3c; border-color: #1e7b3c; color: #fff; font-weight: 600; }
+  #mailInput::placeholder { color: var(--ink); opacity: .3; }
+  .mail-list { list-style: none; padding: 0; margin: 8px 0 0; }
+  .mail-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line);
+    border-radius: 8px; margin-bottom: 6px; background: var(--bg); word-break: break-all; }
   button:disabled { opacity: .45; cursor: default; }
   .icon-btn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; border-width: 1px; }
   .icon-btn svg { width: 24px; height: 24px; }
@@ -113,7 +118,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/06-r</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/06-s</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -155,7 +160,10 @@
 <div id="listScreen" class="view-screen hidden">
   <div class="view-head">
     <h2 id="listTitle">検索結果</h2>
-    <button id="listClose" class="primary">検索に戻る</button>
+    <div class="row" style="flex-wrap:nowrap;gap:8px">
+      <button id="listMail" class="green">メール送信</button>
+      <button id="listClose" class="primary">検索に戻る</button>
+    </div>
   </div>
   <div class="ledger-bar">
     <div class="tabs" id="kindTabs"><button data-v="all" class="on">すべて</button><button data-v="清掃">清掃</button><button data-v="点検">点検</button><button data-v="その他">その他</button></div>
@@ -174,6 +182,12 @@
     <label for="token">GitHub アクセストークン</label>
     <!-- type=password にすると Chrome がログイン画面と見なし、検索欄に保存済みのID（URL）を自動入力するので、文字を隠すだけにする -->
     <input type="text" class="wide secret" id="token" name="dedit_secret" autocomplete="off" data-form-type="other" spellcheck="false">
+    <label for="mailInput" style="margin-top:18px">検索結果の送信先メールアドレス</label>
+    <div class="row" style="flex-wrap:nowrap">
+      <input type="text" class="wide" id="mailInput" name="dedit_mail" placeholder="example@example.com" autocomplete="off" inputmode="email" data-form-type="other" spellcheck="false">
+      <button id="mailAdd" style="flex:none">登録</button>
+    </div>
+    <ul class="mail-list" id="mailList"></ul>
   </div>
   <div class="dlg-foot"><button id="cancelCfg">キャンセル</button><button id="saveCfg" class="primary">保存</button></div>
 </dialog>
@@ -232,7 +246,24 @@ const store = {
 };
 navigator.storage?.persist?.().catch(() => {});
 function cfg() { return { repo: store.get("dedit_repo") || DEFAULT_REPO, token: store.get("dedit_token") || store.get("nippo_token") }; }
-$("#openSettings").onclick = () => { const c = cfg(); $("#repo").value = c.repo; $("#token").value = c.token; $("#settingsDlg").showModal(); };
+$("#openSettings").onclick = () => { const c = cfg(); $("#repo").value = c.repo; $("#token").value = c.token; $("#mailInput").value = ""; renderMail(); $("#settingsDlg").showModal(); };
+// 送信先メールアドレス：登録・削除はその場で保存する
+function mailTo() { try { return JSON.parse(store.get("dedit_mailTo") || "[]"); } catch { return []; } }
+function renderMail() {
+  $("#mailList").replaceChildren();
+  mailTo().forEach((addr, i) => {
+    const li = el("li"); li.appendChild(el("span", "", addr));
+    const b = el("button", "small", "削除");
+    b.onclick = () => { const l = mailTo(); l.splice(i, 1); store.set("dedit_mailTo", JSON.stringify(l)); renderMail(); };
+    li.appendChild(b); $("#mailList").appendChild(li);
+  });
+}
+$("#mailAdd").onclick = () => {
+  const a = $("#mailInput").value.trim();
+  if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(a)) return note("メールアドレスの形式が正しくありません");
+  const l = mailTo(); if (l.includes(a)) return note("このアドレスは登録済みです");
+  l.push(a); store.set("dedit_mailTo", JSON.stringify(l)); $("#mailInput").value = ""; renderMail();
+};
 $("#closeSettings").onclick = $("#cancelCfg").onclick = () => $("#settingsDlg").close();
 $("#saveCfg").onclick = () => {
   const repo = $("#repo").value.trim(), token = $("#token").value.trim();
@@ -493,6 +524,23 @@ function openList() {
 document.querySelectorAll("#kindTabs button").forEach((b) => b.onclick = () => { view.kind = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
 document.querySelectorAll("#filterTabs button").forEach((b) => b.onclick = () => { view.filter = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
 $("#listClose").onclick = () => $("#listScreen").classList.add("hidden");
+// メール送信：表示中（タブで絞り込んだ）の一覧を Excel にして、設定の送信先へ送る
+$("#listMail").onclick = async () => {
+  const to = mailTo();
+  if (!to.length) return note("右上の歯車（設定）から送信先メールアドレスを登録してください");
+  const rows = listRows();
+  if (!rows.length) return note("表示中のデータがありません");
+  const kind = view.kind === "all" ? "すべて" : view.kind, flt = { all: "すべて", mishu: "未収のみ", nyukin: "入金のみ" }[view.filter];
+  if (!(await ask(`表示中の検索結果（${kind}・${flt} ${rows.length}件）を Excel ファイルにして送信します。
+
+送信先：${to.join("、")}`, "送信"))) return;
+  act("メール送信", async () => {
+    const r = await runJob({ mode: "search_mail", mail_to: to, search: { start: result.start, end: result.end, name: result.name,
+      worker: result.worker, kind: view.kind, filter: view.filter, rows } }, "メールを送信中…");
+    if (r.res.error) throw new Error(r.res.error);
+    return `メールを送信しました（${r.res.mail_sent}件）`;
+  });
+};
 // 閉じる：検索結果を消して終了画面にする（設定・作業員の一覧は残す）
 $("#closeApp").onclick = () => {
   if (busy) return;
