@@ -77,6 +77,7 @@
   .cal .wd { font-size: .85rem; color: var(--sub); padding: 2px 0; }
   .cal .sun { color: #d03030; } .cal .sat { color: #1d5fc4; }
   .cal button { padding: 0; height: 46px; border-width: 1px; border-color: transparent; font-size: 1.05rem; border-radius: 8px; }
+  .cal button.range { border: 2px solid #0b63c5; } /* 期間（開始日〜選んでいる終了日）は青枠 */
   .cal button.today { border: 2px solid #d03030; } /* 今日は赤枠 */
   .cal button.sel { background: #0b63c5; border-color: #0b63c5; color: #fff; font-weight: 700; }
   .cal button:disabled { color: var(--sub); background: var(--track); opacity: .45; cursor: not-allowed; } /* 選べない日はグレー */
@@ -109,7 +110,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/06-o</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/06-p</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -510,7 +511,9 @@ function renderCal() {
   for (let i = 0; i < first; i++) g.appendChild(el("div"));
   for (let d = 1; d <= days; d++) {
     const v = ymd(cal.y, cal.m, d), wd = (first + d - 1) % 7;
-    const b = el("button", (wd === 0 ? "sun" : wd === 6 ? "sat" : "") + (v === today ? " today" : "") + (v === cal.sel ? " sel" : ""), String(d));
+    // 終了日を選ぶときは、開始日から選んでいる日までを青い枠で表示する
+    const from = $("#fromDate").value, inRange = calTarget === "#toDate" && from && cal.sel && v >= from && v <= cal.sel;
+    const b = el("button", (wd === 0 ? "sun" : wd === 6 ? "sat" : "") + (inRange ? " range" : "") + (v === today ? " today" : "") + (v === cal.sel ? " sel" : ""), String(d));
     if (v > today) b.disabled = true; // 明日以降の日は選べない（グレー表示）。今日は選べる
     else b.onclick = () => { cal.sel = v; renderCal(); };
     g.appendChild(b);
