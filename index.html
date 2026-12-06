@@ -109,7 +109,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/06-n</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/06-o</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -511,8 +511,7 @@ function renderCal() {
   for (let d = 1; d <= days; d++) {
     const v = ymd(cal.y, cal.m, d), wd = (first + d - 1) % 7;
     const b = el("button", (wd === 0 ? "sun" : wd === 6 ? "sat" : "") + (v === today ? " today" : "") + (v === cal.sel ? " sel" : ""), String(d));
-    // 選べない日：開始日は今日以降、終了日は明日以降（グレー表示）
-    if (calTarget === "#fromDate" ? v >= today : v > today) b.disabled = true;
+    if (v > today) b.disabled = true; // 明日以降の日は選べない（グレー表示）。今日は選べる
     else b.onclick = () => { cal.sel = v; renderCal(); };
     g.appendChild(b);
   }
@@ -536,7 +535,6 @@ $("#calOk").onclick = () => {
     e.preventDefault(); calTarget = q; $("#calHead").textContent = head;
     cal.sel = $(q).value || today;
     const [y, m] = cal.sel.split("-").map(Number); cal.y = y; cal.m = m - 1;
-    if (q === "#fromDate" && cal.sel >= today) cal.sel = ""; // 開始日に今日は選べないので、最初は何も選ばない
     renderCal(); $("#dateDlg").showModal();
   };
 });
