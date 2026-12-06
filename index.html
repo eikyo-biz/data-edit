@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>データ編集</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#E3F0E6">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f6f9; --card: #ffffff; --ink: #1f2933; --sub: #616e7c; --line: #d9dee5; --line-strong: #8f99a5;
+    --accent: #0b63c5; --accent-ink: #ffffff; --ok: #1e7b3c; --err: #b42318; --warn: #9a5b00;
+    --track: #e4e8ee; --shade: rgba(15, 23, 42, .45); --maxw: 720px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14181d; --card: #1d232b; --ink: #e6e9ed; --sub: #9aa5b1; --line: #33404d; --line-strong: #7a8796;
+      --accent: #4c9bf0; --accent-ink: #0b1220; --ok: #5cc27e; --err: #f07167; --warn: #e3a83c;
+      --track: #2b3440; --shade: rgba(0, 0, 0, .6); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, "Noto Sans JP", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+  header .in { max-width: var(--maxw); margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 1.2rem; margin: 0; }
+  header small { font-weight: 400; font-size: .75rem; color: var(--sub); }
+  main { max-width: var(--maxw); margin: 0 auto; padding: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 26px 28px; margin-bottom: 18px; }
+  .card h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button { appearance: none; border: 2px solid var(--line-strong); background: var(--card); color: var(--ink);
+    border-radius: 10px; padding: 12px 16px; font-size: 1rem; cursor: pointer; font-family: inherit; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.small { padding: 4px 10px; font-size: .9rem; border-width: 1px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .icon-btn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; border-width: 1px; }
+  .icon-btn svg { width: 24px; height: 24px; }
+  label { display: block; font-size: .9rem; color: var(--sub); margin: 16px 0 4px; }
+  input[type=text], input[type=password], input[type=date] { padding: 10px; font-size: 1rem; font-family: inherit;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  input[type=date] { cursor: pointer; }
+  input[type=date][readonly]::-webkit-calendar-picker-indicator { display: block; opacity: 1; visibility: visible; cursor: pointer; }
+  .wide { width: 100%; }
+  .muted { color: var(--sub); font-size: .9rem; }
+  .warn { color: var(--warn); }
+  .hidden { display: none !important; }
+  .period { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #searchBtn { width: 100%; margin-top: 24px; font-size: 1.1rem; padding: 14px; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(520px, calc(100vw - 32px)); background: var(--card); color: var(--ink); }
+  dialog::backdrop { background: var(--shade); }
+  .dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .dlg-head h2 { font-size: 1.1rem; margin: 0; }
+  .dlg-body { padding: 16px; }
+  .dlg-foot { padding: 12px 16px; border-top: 1px solid var(--line); display: flex; gap: 10px; justify-content: flex-end; }
+  .bar { height: 14px; background: var(--track); border-radius: 7px; overflow: hidden; margin: 14px 0 6px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); border-radius: 7px; transition: width .4s ease; }
+  .bar.err > div { background: var(--err); } .bar.ok > div { background: var(--ok); }
+  #stage { font-weight: 600; margin: 0; }
+  #errMsg { color: var(--err); margin: 10px 0 0; white-space: pre-wrap; }
+  /* 日付選択ダイアログ */
+  #dateDlg { width: min(400px, calc(100vw - 32px)); }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .cal-head b { font-size: 1.15rem; }
+  .cal-head button { width: 48px; height: 48px; padding: 0; font-size: 1.3rem; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  .cal .wd { font-size: .85rem; color: var(--sub); padding: 2px 0; }
+  .cal .sun { color: #d03030; } .cal .sat { color: #1d5fc4; }
+  .cal button { padding: 0; height: 46px; border-width: 1px; border-color: transparent; font-size: 1.05rem; border-radius: 8px; }
+  .cal button.today { border-color: var(--line-strong); }
+  .cal button.sel { background: #0b63c5; border-color: #0b63c5; color: #fff; font-weight: 700; }
+  button.date-ok { background: #0b63c5; border-color: #0b63c5; color: #fff; font-weight: 700; }
+  /* 一覧（売掛台帳の形） */
+  .view-screen { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
+  .view-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .view-head h2 { font-size: 1.05rem; margin: 0; }
+  .view-body { flex: 1; overflow: auto; padding: 12px; }
+  .tabs { display: flex; gap: 0; }
+  .tabs button { border-radius: 0; border-width: 1px; padding: 8px 18px; margin-left: -1px; }
+  .tabs button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .tabs button:last-child { border-radius: 0 8px 8px 0; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; position: relative; }
+  .ledger-bar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .ledger { width: 100%; max-width: 1200px; margin: 0 auto; border-collapse: collapse; background: #fff; color: #000; font-size: .9rem; }
+  .ledger th { position: sticky; top: 0; background: #ddebf7; color: #0070c0; padding: 6px 4px; border: 1px solid #7f9db9; font-size: .82rem; white-space: nowrap; }
+  .ledger td { border: 1px solid #7f9db9; padding: 5px 6px; }
+  .ledger td.n { text-align: right; white-space: nowrap; } .ledger td.c { text-align: center; white-space: nowrap; }
+  .ledger td.mishu { color: #b42318; font-weight: 700; }
+  .ledger td.name { min-width: 12em; }
+  .ledger tr:nth-child(even) td { background: #f7f9fc; }
+  .ledger tr.total td { background: #d9d9d9; font-weight: 700; border-top: 2px solid #0070c0; }
+  .ledger-empty { text-align: center; padding: 24px; }
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>データ編集 <small>Ver 12/06-a</small></h1>
+  <button class="icon-btn" id="openSettings" aria-label="設定">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+  </button>
+</div></header>
+
+<!-- 初期画面：データ検索 -->
+<main>
+  <section class="card">
+    <h2>データ検索</h2>
+    <p class="muted" style="margin:0">どれか1つでも入力すると「検索する」を押せます。期間を入れないときは過去1年間を探します。</p>
+    <label>期間（作業日）</label>
+    <div class="period">
+      <input type="date" id="fromDate" aria-label="開始日" readonly>
+      <span>～</span>
+      <input type="date" id="toDate" aria-label="終了日" readonly>
+      <button id="clearPeriod" class="small">期間を消す</button>
+    </div>
+    <label for="nameInput">名前（得意先・設置場所名の一部）</label>
+    <input type="text" class="wide" id="nameInput" autocomplete="off" placeholder="例：下田">
+    <label for="workerInput">作業員（担当者名の一部）</label>
+    <input type="text" class="wide" id="workerInput" autocomplete="off" placeholder="例：岩淵">
+    <button id="searchBtn" class="primary" disabled>検索する</button>
+    <p class="warn" id="why" style="margin:8px 0 0"></p>
+  </section>
+</main>
+
+<!-- 検索結果：売掛台帳の形で一覧表示 -->
+<div id="listScreen" class="view-screen hidden">
+  <div class="view-head">
+    <h2 id="listTitle">検索結果</h2>
+    <button id="listClose" class="primary">検索に戻る</button>
+  </div>
+  <div class="ledger-bar">
+    <div class="tabs" id="kindTabs"><button data-v="all" class="on">すべて</button><button data-v="清掃">清掃</button><button data-v="点検">点検</button><button data-v="その他">その他</button></div>
+    <div class="tabs" id="filterTabs"><button data-v="all" class="on">すべて</button><button data-v="mishu">未収のみ</button><button data-v="nyukin">入金のみ</button></div>
+    <span class="muted" id="listCount"></span>
+  </div>
+  <div class="view-body" id="listBody"></div>
+</div>
+
+<dialog id="settingsDlg">
+  <div class="dlg-head"><h2>設定</h2><button class="icon-btn" id="closeSettings" aria-label="閉じる">✕</button></div>
+  <div class="dlg-body">
+    <p class="muted" style="margin:0">設定はこの端末のブラウザ内にだけ保存されます。</p>
+    <label for="repo">処理用リポジトリ（ユーザー名/リポジトリ名）</label>
+    <input type="text" class="wide" id="repo" autocomplete="off">
+    <label for="token">GitHub アクセストークン</label>
+    <input type="password" class="wide" id="token" autocomplete="off">
+  </div>
+  <div class="dlg-foot"><button id="cancelCfg">キャンセル</button><button id="saveCfg" class="primary">保存</button></div>
+</dialog>
+
+<dialog id="dateDlg" aria-label="日付を選ぶ">
+  <div class="dlg-head"><h2 id="calHead">日付を選ぶ</h2></div>
+  <div class="dlg-body">
+    <div class="cal-head"><button id="calPrev" aria-label="前の月">‹</button><b id="calTitle"></b><button id="calNext" aria-label="次の月">›</button></div>
+    <div class="cal" id="calGrid"></div>
+  </div>
+  <div class="dlg-foot"><button id="calCancel">キャンセル</button><button id="calOk" class="date-ok">OK</button></div>
+</dialog>
+<dialog id="askDlg">
+  <div class="dlg-body"><p id="askMsg" style="margin:0;white-space:pre-wrap"></p></div>
+  <div class="dlg-foot"><button id="askNo">キャンセル</button><button id="askYes" class="primary">OK</button></div>
+</dialog>
+
+<dialog id="progDlg">
+  <div class="dlg-head"><h2 id="progTitle">処理中</h2></div>
+  <div class="dlg-body">
+    <p id="stage">準備中…</p>
+    <div class="bar" id="bar"><div id="barFill"></div></div>
+    <p class="muted" style="margin:0"><span id="elapsed">0秒</span></p>
+    <p id="errMsg" class="hidden"></p>
+  </div>
+  <div class="dlg-foot"><button id="closeProg" class="primary" disabled>処理中…</button></div>
+</dialog>
+
+<script>
+"use strict";
+// COCONA とのデータの出し入れは、作業日報アプリと同じ処理用リポジトリ（cocona-report）の処理（nippo.yml）で行う
+const API = "https://api.github.com";
+const WORKFLOW = "nippo.yml";
+const DEFAULT_REPO = "eikyo-biz/cocona-report";
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
+// 確認・お知らせはアプリ内の画面で出す（アプリ内ブラウザ等では confirm が出ないため）
+function ask(msg, yes = "OK", one = false) {
+  return new Promise((resolve) => {
+    const d = $("#askDlg"), done = (v) => { d.close(); resolve(v); };
+    $("#askMsg").textContent = msg; $("#askYes").textContent = yes; $("#askNo").classList.toggle("hidden", one);
+    $("#askYes").onclick = () => done(true); $("#askNo").onclick = () => done(false);
+    d.oncancel = (e) => { e.preventDefault(); done(false); };
+    d.showModal();
+  });
+}
+const note = (msg) => ask(msg, "OK", true);
+
+// ── 設定：同じサイトの作業日報アプリと混ざらないよう dedit_ を付けて保存。
+//    トークンが未設定なら作業日報アプリのトークン（nippo_token）を読むだけ使う（書き換えない） ──
+const mem = {};
+let storageOk = true;
+const store = {
+  get(k) { try { const v = localStorage.getItem(k); if (v !== null) return v; } catch {} return mem[k] || ""; },
+  set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch { storageOk = false; } },
+};
+navigator.storage?.persist?.().catch(() => {});
+function cfg() { return { repo: store.get("dedit_repo") || DEFAULT_REPO, token: store.get("dedit_token") || store.get("nippo_token") }; }
+$("#openSettings").onclick = () => { const c = cfg(); $("#repo").value = c.repo; $("#token").value = c.token; $("#settingsDlg").showModal(); };
+$("#closeSettings").onclick = $("#cancelCfg").onclick = () => $("#settingsDlg").close();
+$("#saveCfg").onclick = () => {
+  const repo = $("#repo").value.trim(), token = $("#token").value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return note("処理用リポジトリは「ユーザー名/リポジトリ名」の形で入力してください");
+  if (!token) return note("GitHub アクセストークンを入力してください");
+  store.set("dedit_repo", repo); store.set("dedit_token", token);
+  if (!storageOk) note("このブラウザでは設定を保存できません。シークレットモードを使っていないか確認してください。");
+  $("#settingsDlg").close(); updateUI();
+};
+
+// ── サーバー通信（応答に顧客データが入るので no-store でキャッシュに残さない） ──
+async function gh(path, opt = {}) {
+  const c = cfg(), ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
+  const headers = { Authorization: "Bearer " + c.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+  if (opt.body) headers["Content-Type"] = "application/json";
+  let r, text;
+  try {
+    r = await fetch(API + `/repos/${c.repo}` + path, { method: opt.method || "GET", headers, body: opt.body ? JSON.stringify(opt.body) : undefined, cache: "no-store", signal: ctl.signal });
+    text = await r.text();
+  } catch (e) {
+    throw new Error(e.name === "AbortError" ? "通信が応答しません（電波・Wi-Fiを確認）" : "通信できません（電波・Wi-Fi・設定を確認）");
+  } finally { clearTimeout(timer); }
+  if (r.ok) return r.status === 204 || !text ? null : JSON.parse(text);
+  if (opt.allow404 && r.status === 404) return null;
+  throw new Error(`サーバーエラー ${r.status}: ${text.slice(0, 160)}`);
+}
+function unb64(s) {
+  const bin = atob(s.replace(/\s/g, "")), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const prog = {
+  t0: 0, timer: null, stoppable: false,
+  open(title, stoppable) {
+    this.t0 = Date.now(); $("#progTitle").textContent = title; $("#bar").className = "bar"; $("#errMsg").classList.add("hidden");
+    this.stoppable = stoppable; $("#closeProg").disabled = !stoppable; $("#closeProg").textContent = stoppable ? "キャンセル" : "処理中…"; this.set(3, "準備中…");
+    this.timer = setInterval(() => $("#elapsed").textContent = `${Math.round((Date.now() - this.t0) / 1000)}秒`, 1000);
+    $("#progDlg").showModal();
+  },
+  set(p, stage) { $("#barFill").style.width = Math.min(100, p) + "%"; if (stage) $("#stage").textContent = stage; },
+  noStop() { this.stoppable = false; $("#closeProg").disabled = true; },
+  abort() { clearInterval(this.timer); this.stoppable = false; $("#progDlg").close(); },
+  finish(ok, msg, nextLabel, nextFn) {
+    clearInterval(this.timer); this.stoppable = false;
+    progNext = nextFn || null;
+    if (ok) { this.set(100, msg); $("#bar").className = "bar ok"; }
+    else { $("#bar").className = "bar err"; $("#stage").textContent = "エラーで中断しました"; $("#errMsg").textContent = msg; $("#errMsg").classList.remove("hidden"); }
+    $("#closeProg").disabled = false; $("#closeProg").textContent = nextLabel || "閉じる";
+  },
+};
+let progNext = null;
+$("#closeProg").onclick = () => {
+  if (prog.stoppable) { cancelJob = true; prog.noStop(); $("#closeProg").textContent = "キャンセル中…"; $("#stage").textContent = "キャンセル中…"; return; }
+  $("#progDlg").close(); if (progNext) { const f = progNext; progNext = null; f(); }
+};
+$("#progDlg").addEventListener("cancel", (e) => { if (busy) e.preventDefault(); });
+
+const CANCELLED = new Error("キャンセルしました");
+let cancelJob = false, busy = false;
+// 実行中の処理を止める（COCONA は処理側でログアウトする）。止まったら処理記録と送信データを消す
+async function stopRun(branch) {
+  const find = async () => (await gh(`/actions/workflows/${WORKFLOW}/runs?branch=${encodeURIComponent(branch)}&per_page=5`)).workflow_runs[0];
+  let run = null;
+  for (let i = 0; i < 10 && !run; i++) { run = await find(); if (!run) await sleep(2000); }
+  if (run && run.status !== "completed") { try { await gh(`/actions/runs/${run.id}/cancel`, { method: "POST" }); } catch {} }
+  (async () => {
+    try {
+      for (let i = 0; i < 60; i++) {
+        run = await find();
+        if (run?.status === "completed") { await gh(`/actions/runs/${run.id}`, { method: "DELETE", allow404: true }); break; }
+        await sleep(3000);
+      }
+    } catch {}
+    try { await gh(`/git/refs/heads/${branch}`, { method: "DELETE", allow404: true }); } catch {}
+  })();
+}
+// 一時ブランチに依頼を置いて処理を起動し、結果を受け取って、送信データと処理記録を消す
+async function runJob(request, stageText, limitSec = 900) {
+  const n = new Date(), p2 = (x) => String(x).padStart(2, "0");
+  const jobId = `${n.getFullYear()}${p2(n.getMonth() + 1)}${p2(n.getDate())}${p2(n.getHours())}${p2(n.getMinutes())}${p2(n.getSeconds())}-` + Math.random().toString(36).slice(2, 6).padEnd(4, "0");
+  const branch = `job/${jobId}`;
+  let runId = null, sent = false, wake = null;
+  try { wake = await navigator.wakeLock?.request("screen"); } catch {}
+  try {
+    prog.set(8, stageText);
+    const main = await gh("/git/ref/heads/main");
+    const base = await gh(`/git/commits/${main.object.sha}`);
+    const tree = [{ path: "in/request.json", mode: "100644", type: "blob", content: JSON.stringify(request) }];
+    const t = await gh("/git/trees", { method: "POST", body: { base_tree: base.tree.sha, tree } });
+    const c = await gh("/git/commits", { method: "POST", body: { message: `job ${jobId}`, tree: t.sha, parents: [main.object.sha] } });
+    await gh("/git/refs", { method: "POST", body: { ref: `refs/heads/${branch}`, sha: c.sha } });
+    sent = true;
+    if (cancelJob) throw CANCELLED;
+    await gh(`/actions/workflows/${WORKFLOW}/dispatches`, { method: "POST", body: { ref: branch, inputs: { job_id: jobId } } });
+    const r0 = Date.now(); let run = null;
+    while (true) {
+      await sleep(3000);
+      if (cancelJob) throw CANCELLED;
+      const sec = (Date.now() - r0) / 1000;
+      if (sec > limitSec) throw new Error(`時間切れ（${Math.round(limitSec / 60)}分）`);
+      prog.set(15 + 70 * (1 - Math.exp(-sec / 90)), stageText);
+      const rs = await gh(`/actions/workflows/${WORKFLOW}/runs?branch=${encodeURIComponent(branch)}&per_page=5`);
+      run = rs.workflow_runs[0];
+      if (!run) continue;
+      runId = run.id;
+      if (run.status === "completed") break;
+    }
+    if (cancelJob) throw CANCELLED;
+    prog.noStop();
+    if (run.conclusion !== "success") throw new Error(`処理に失敗しました（${run.conclusion}）。\nしばらくしてからもう一度お試しください。続く場合は管理者に連絡してください。`);
+    prog.set(90, "結果を受信中…");
+    const ref = await gh(`/git/ref/heads/${branch}`);
+    const head = await gh(`/git/commits/${ref.object.sha}`);
+    const files = (await gh(`/git/trees/${head.tree.sha}?recursive=1`)).tree.filter((x) => x.path.startsWith("out/"));
+    const get = async (sha) => unb64((await gh(`/git/blobs/${sha}`)).content);
+    const json = async (name) => JSON.parse(new TextDecoder().decode(await get(files.find((x) => x.path === name).sha)));
+    const out = { res: await json("out/result.json") };
+    if (files.some((x) => x.path === "out/data.json")) out.data = await json("out/data.json");
+    prog.set(97, "送信データを削除中…");
+    await gh(`/actions/runs/${runId}`, { method: "DELETE", allow404: true });
+    await gh(`/git/refs/heads/${branch}`, { method: "DELETE", allow404: true });
+    return out;
+  } catch (e) {
+    if (sent && e === CANCELLED) { try { await stopRun(branch); } catch {} throw e; }
+    if (sent) { try { await gh(`/git/refs/heads/${branch}`, { method: "DELETE", allow404: true }); } catch {} }
+    throw e;
+  } finally {
+    try { await wake?.release(); } catch {}
+  }
+}
+async function act(title, fn, stoppable = false) {
+  busy = true; cancelJob = false; updateUI(); prog.open(title, stoppable);
+  try {
+    const r = await fn();
+    if (typeof r === "string") prog.finish(true, r); else prog.finish(true, r.msg, r.next, r.after);
+  } catch (e) { if (e === CANCELLED) prog.abort(); else prog.finish(false, e.message); }
+  finally { busy = false; updateUI(); }
+}
+
+// ── データ検索（初期画面）：期間・名前・作業員のどれか1つでも入力されたら「検索する」を押せる ──
+function filled() { return !!($("#fromDate").value || $("#toDate").value || $("#nameInput").value.trim() || $("#workerInput").value.trim()); }
+function updateUI() {
+  const c = cfg();
+  $("#searchBtn").disabled = busy || !c.token || !filled();
+  $("#why").textContent = c.token ? "" : "※ 右上の歯車から「GitHub アクセストークン」を入力して保存してください";
+}
+["#nameInput", "#workerInput"].forEach((q) => $(q).addEventListener("input", updateUI));
+$("#clearPeriod").onclick = () => { $("#fromDate").value = ""; $("#toDate").value = ""; updateUI(); };
+const slash = (d) => (d || "").replace(/-/g, "/");
+let result = null; // 検索結果（この画面の中だけで持ち、端末には保存しない）
+const view = { kind: "all", filter: "all" };
+function condText(d) {
+  const p = [`期間 ${slash(d.start)}～${slash(d.end)}`];
+  if (d.name) p.push(`名前「${d.name}」`);
+  if (d.worker) p.push(`作業員「${d.worker}」`);
+  return p.join("・");
+}
+$("#searchBtn").onclick = () => {
+  let a = $("#fromDate").value, b = $("#toDate").value;
+  if (a && b && a > b) [a, b] = [b, a];
+  const req = { mode: "search", start: a, end: b, name: $("#nameInput").value.trim(), worker: $("#workerInput").value.trim() };
+  act("データ検索", async () => {
+    const r = await runJob(req, a || b ? "COCONA から検索中…" : "COCONA から検索中（過去1年間）…");
+    if (r.res.error) throw new Error(r.res.error);
+    result = r.data; view.kind = "all"; view.filter = "all";
+    return { msg: `${result.rows.length}件 見つかりました`, next: "一覧を表示", after: openList };
+  }, true);
+};
+
+// ── 検索結果の一覧（売掛台帳の形） ──
+const COLS = [["date", "作業日", "c"], ["work_no", "作業No", "c"], ["kind", "種別", "c"], ["name", "得意先", ""], ["tantou", "担当", "c"],
+  ["seikyu", "請求額", "n"], ["nyukin", "入金額", "n"], ["nyukin_date", "入金日", "c"], ["mishu", "未収額", "n"]];
+function listRows() {
+  return result.rows.filter((r) => (view.kind === "all" || r.kind === view.kind)
+    && (view.filter === "all" || (view.filter === "mishu" ? r.mishu > 0 : r.nyukin > 0)));
+}
+function renderList() {
+  document.querySelectorAll("#kindTabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === view.kind));
+  document.querySelectorAll("#filterTabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === view.filter));
+  const rows = listRows(), body = $("#listBody");
+  $("#listCount").textContent = `${rows.length}件`;
+  body.replaceChildren(el("p", "muted", condText(result)));
+  if (!result.invoices_ok) body.appendChild(el("p", "warn", "COCONA の入金管理を開けなかったため、請求額・入金額は空欄です（アカウントの権限を確認してください）"));
+  if (!rows.length) { body.appendChild(el("p", "ledger-empty", "該当するデータはありません")); return; }
+  const t = el("table", "ledger"), hr = t.insertRow();
+  COLS.forEach((c) => hr.appendChild(el("th", "", c[1])));
+  rows.forEach((r) => {
+    const tr = t.insertRow();
+    COLS.forEach(([k, , f]) => {
+      const v = r[k], td = tr.insertCell();
+      td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "");
+      td.textContent = f === "n" ? (v === "" || v === undefined ? "" : Number(v).toLocaleString("ja-JP")) : k === "date" ? slash(v) : (v ?? "");
+    });
+  });
+  const tot = t.insertRow(); tot.className = "total";
+  const lab = tot.insertCell(); lab.colSpan = 5; lab.textContent = `合　計（${rows.length}件）`;
+  ["seikyu", "nyukin", "", "mishu"].forEach((k) => { const c = tot.insertCell(); c.className = "n"; if (k) c.textContent = rows.reduce((s, r) => s + (Number(r[k]) || 0), 0).toLocaleString("ja-JP"); });
+  body.appendChild(t);
+}
+function openList() {
+  $("#listTitle").textContent = `検索結果（${result.rows.length}件）`;
+  renderList(); $("#listScreen").classList.remove("hidden"); $("#listBody").scrollTop = 0;
+}
+document.querySelectorAll("#kindTabs button").forEach((b) => b.onclick = () => { view.kind = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
+document.querySelectorAll("#filterTabs button").forEach((b) => b.onclick = () => { view.filter = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
+$("#listClose").onclick = () => $("#listScreen").classList.add("hidden");
+
+// ── 日付の欄：押すとアプリ独自のカレンダーを開く ──
+const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const cal = { y: 0, m: 0, sel: "" };
+const ymd = (y, m, d) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+function renderCal() {
+  $("#calTitle").textContent = `${cal.y}年${cal.m + 1}月`;
+  const g = $("#calGrid"); g.replaceChildren();
+  ["日", "月", "火", "水", "木", "金", "土"].forEach((w, i) => g.appendChild(el("div", "wd" + (i === 0 ? " sun" : i === 6 ? " sat" : ""), w)));
+  const first = new Date(cal.y, cal.m, 1).getDay(), days = new Date(cal.y, cal.m + 1, 0).getDate();
+  for (let i = 0; i < first; i++) g.appendChild(el("div"));
+  for (let d = 1; d <= days; d++) {
+    const v = ymd(cal.y, cal.m, d), wd = (first + d - 1) % 7;
+    const b = el("button", (wd === 0 ? "sun" : wd === 6 ? "sat" : "") + (v === today ? " today" : "") + (v === cal.sel ? " sel" : ""), String(d));
+    b.onclick = () => { cal.sel = v; renderCal(); };
+    g.appendChild(b);
+  }
+}
+function moveCal(n) { const d = new Date(cal.y, cal.m + n, 1); cal.y = d.getFullYear(); cal.m = d.getMonth(); renderCal(); }
+$("#calPrev").onclick = () => moveCal(-1);
+$("#calNext").onclick = () => moveCal(1);
+$("#calCancel").onclick = () => $("#dateDlg").close();
+let calTarget = "#fromDate";
+$("#calOk").onclick = () => { if (cal.sel) $(calTarget).value = cal.sel; $("#dateDlg").close(); updateUI(); };
+[["#fromDate", "開始日を選ぶ"], ["#toDate", "終了日を選ぶ"]].forEach(([q, head]) => {
+  $(q).addEventListener("mousedown", (e) => e.preventDefault());
+  $(q).onclick = (e) => {
+    e.preventDefault(); calTarget = q; $("#calHead").textContent = head;
+    cal.sel = $(q).value || today;
+    const [y, m] = cal.sel.split("-").map(Number); cal.y = y; cal.m = m - 1;
+    renderCal(); $("#dateDlg").showModal();
+  };
+});
+updateUI();
+</script>
+</body>
+</html>
