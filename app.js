@@ -265,7 +265,7 @@ $("#searchBtn").onclick = async () => {
 // [キー, 見出し, 書式, 列幅(em)]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
 const COLS = [["date", "作業日", "c", 9.5], ["work_no", "作業No", "c", 7.5], ["kind", "種別", "c", 4.5], ["area", "地区", "c", 5],
   ["customer_no", "顧客番号", "c", 6.5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 8.5],
-  ["persons", "人槽", "n", 5.5], ["volume", "処理量(㎥)", "n", 7], ["paren", "( )内記入値", "n", 7], ["main", "清掃・点検", "n", 7.5],
+  ["persons", "人槽", "n", 5.5], ["volume", "処理量(㎥)", "n", 7], ["main", "清掃・点検", "n", 7.5],
   ["touyaku", "投薬", "n", 6.5], ["plate", "プレート", "n", 6.5], ["sonota", "その他", "n", 6.5], ["uriage", "売上額", "n", 7.5],
   ["genkin", "現金入金", "n", 7.5], ["seikyu", "請求額", "n", 7.5], ["nyukin", "入金額", "n", 7.5], ["nyukin_date", "入金日", "c", 9.5],
   ["mishu", "未収額", "n", 7.5], ["bikou", "備考", "t", 20]];
@@ -306,6 +306,7 @@ function renderList() {
 }
 function cellText(k, f, v) {
   if (f === "n") return v === "" || v === undefined || v === null ? "" : SUMS.includes(k) ? Number(v).toLocaleString("ja-JP") : String(v);
+  if (k === "area") return String(v ?? "").replace(/営業所$/, "");  // 地区は列からはみ出さないよう「◯◯営業所」の「営業所」を表示しない
   return k === "date" ? slash(v) : (v ?? "");
 }
 function updateTotals(rows = listRows()) {
