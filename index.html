@@ -107,10 +107,10 @@
   .ledger td { border: 1px solid #7f9db9; padding: 5px 6px; }
   .ledger td.n { text-align: right; white-space: nowrap; } .ledger td.c { text-align: center; white-space: nowrap; }
   .ledger td.mishu { color: #b42318; font-weight: 700; }
-  .ledger { max-width: none; width: max-content; min-width: 100%; }
+  .ledger { max-width: none; table-layout: fixed; }
   .ledger td.t { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .ledger td.name { min-width: 10em; max-width: 14em; } .ledger td.addr { min-width: 12em; max-width: 16em; }
-  .ledger td.bikou { min-width: 14em; max-width: 22em; }
+  .ledger th { white-space: normal; }
+  .ledger td { overflow-wrap: anywhere; }
   .ledger tr:nth-child(even) td { background: #f7f9fc; }
   .ledger tr.total td { background: #d9d9d9; font-weight: 700; border-top: 2px solid #0070c0; }
   .ledger-empty { text-align: center; padding: 24px; }
@@ -119,13 +119,11 @@
   .ledger.editing th.ed { background: #fff4c2; color: #7a5b00; }
   .ledger.editing td.ed { background: #fffbe6 !important; padding: 2px; color: #000; }
   .ledger.editing td.ed input { width: 100%; box-sizing: border-box; border: 1px solid #b8a35a; border-radius: 4px; padding: 5px 6px;
-    font: inherit; background: #fff; color: #000; min-width: 5em; }
-  .ledger.editing td.n input { text-align: right; width: 6.5em; min-width: 0; }
-  .ledger.editing td.c input[type=text] { width: 6em; min-width: 0; text-align: center; }
-  .ledger.editing td.ed select { width: 100%; min-width: 7.5em; border: 1px solid #b8a35a; border-radius: 4px; padding: 5px 4px; font: inherit; background: #fff; color: #000; }
+    font: inherit; background: #fff; color: #000; min-width: 0; }
+  .ledger.editing td.n input { text-align: right; }
+  .ledger.editing td.c input[type=text] { text-align: center; }
+  .ledger.editing td.ed select { width: 100%; min-width: 0; border: 1px solid #b8a35a; border-radius: 4px; padding: 5px 4px; font: inherit; background: #fff; color: #000; }
   .ledger.editing td.changed select { border-color: #e07b00; font-weight: 700; }
-  .ledger.editing td.ed input[type=date] { min-width: 9.5em; }
-  .ledger.editing td.bikou input { min-width: 18em; }
   .ledger.editing td.ed input:focus { outline: 2px solid #0b63c5; border-color: #0b63c5; }
   .ledger.editing td.changed { background: #ffd9a8 !important; }
   .ledger.editing td.changed input { border-color: #e07b00; font-weight: 700; }
@@ -135,7 +133,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/07-b</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/07-c</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -500,12 +498,13 @@ $("#searchBtn").onclick = async () => {
 
 // ── 検索結果の一覧（売掛台帳の形） ──
 // 作業日報の全項目＋売掛台帳の項目（[キー, 見出し, 書式] n=数値 c=中央 t=折り返し）
-const COLS = [["date", "作業日", "c"], ["work_no", "作業No", "c"], ["kind", "種別", "c"], ["area", "地区", "c"],
-  ["customer_no", "顧客番号", "c"], ["name", "得意先", "t"], ["address", "設置場所", "t"], ["tantou", "担当", "c"],
-  ["persons", "人槽", "n"], ["volume", "処理量(㎥)", "n"], ["paren", "( )内記入値", "n"], ["main", "清掃・点検", "n"],
-  ["touyaku", "投薬", "n"], ["plate", "プレート", "n"], ["sonota", "その他", "n"], ["uriage", "売上額", "n"],
-  ["genkin", "現金入金", "n"], ["seikyu", "請求額", "n"], ["nyukin", "入金額", "n"], ["nyukin_date", "入金日", "c"],
-  ["mishu", "未収額", "n"], ["bikou", "備考", "t"]];
+// [キー, 見出し, 書式, 列幅(em)]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
+const COLS = [["date", "作業日", "c", 9.5], ["work_no", "作業No", "c", 7.5], ["kind", "種別", "c", 4.5], ["area", "地区", "c", 5],
+  ["customer_no", "顧客番号", "c", 6.5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 8.5],
+  ["persons", "人槽", "n", 5.5], ["volume", "処理量(㎥)", "n", 7], ["paren", "( )内記入値", "n", 7], ["main", "清掃・点検", "n", 7.5],
+  ["touyaku", "投薬", "n", 6.5], ["plate", "プレート", "n", 6.5], ["sonota", "その他", "n", 6.5], ["uriage", "売上額", "n", 7.5],
+  ["genkin", "現金入金", "n", 7.5], ["seikyu", "請求額", "n", 7.5], ["nyukin", "入金額", "n", 7.5], ["nyukin_date", "入金日", "c", 9.5],
+  ["mishu", "未収額", "n", 7.5], ["bikou", "備考", "t", 20]];
 const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
 function listRows() {
   return result.rows.filter((r) => (view.kind === "all" || r.kind === view.kind)
@@ -519,7 +518,10 @@ function renderList() {
   body.replaceChildren(el("p", "muted", condText(result)));
   if (!result.invoices_ok) body.appendChild(el("p", "warn", "COCONA の入金管理を開けなかったため、請求額・入金額は空欄です（アカウントの権限を確認してください）"));
   if (!rows.length) { body.appendChild(el("p", "ledger-empty", "該当するデータはありません")); return; }
-  const t = el("table", "ledger" + (view.edit ? " editing" : "")), hr = t.insertRow();
+  const t = el("table", "ledger" + (view.edit ? " editing" : "")), cg = el("colgroup");
+  COLS.forEach((c) => { const col = el("col"); col.style.width = c[3] + "em"; cg.appendChild(col); });
+  t.appendChild(cg); t.style.width = COLS.reduce((a, c) => a + c[3], 0) + "em";
+  const hr = t.insertRow();
   COLS.forEach((c) => hr.appendChild(el("th", view.edit && EDITABLE.includes(c[0]) ? "ed" : "", c[1])));
   rows.forEach((r) => {
     const tr = t.insertRow();
