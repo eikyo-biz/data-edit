@@ -101,7 +101,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>データ編集 <small>Ver 12/06-d</small></h1>
+  <h1>データ編集 <small>Ver 12/06-e</small></h1>
   <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
   </button>
@@ -111,7 +111,7 @@
 <main>
   <section class="card">
     <h2>データ検索</h2>
-    <p class="muted" style="margin:0">どれか1つでも入力すると「検索する」を押せます。期間を入れないときは過去1年間を探します。</p>
+    <p class="muted" style="margin:0">どれか1つでも入力すると「検索する」を押せます。期間を入れないときは過去1か月間を探します。</p>
     <label>期間（作業日）</label>
     <div class="period">
       <input type="date" id="fromDate" aria-label="開始日" readonly>
@@ -410,7 +410,7 @@ $("#searchBtn").onclick = () => {
   const req = { mode: "search", start: a, end: b, name: $("#nameInput").value.trim(),
     worker: wid ? ws.selectedOptions[0].text : "", worker_id: wid };
   act("データ検索", async () => {
-    const r = await runJob(req, a || b ? "COCONA から検索中…" : "COCONA から検索中（過去1年間）…");
+    const r = await runJob(req, a || b ? "COCONA から検索中…" : "COCONA から検索中（過去1か月間）…");
     if (r.res.error) throw new Error(r.res.error);
     result = r.data; view.kind = "all"; view.filter = "all";
     return { msg: `${result.rows.length}件 見つかりました`, next: "一覧を表示", after: openList };
