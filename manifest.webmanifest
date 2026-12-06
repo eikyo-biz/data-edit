@@ -1,6 +1,6 @@
 {
- "name": "データ編集",
- "short_name": "データ編集",
+ "name": "COCONAデータ編集",
+ "short_name": "COCONAデータ編集",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
