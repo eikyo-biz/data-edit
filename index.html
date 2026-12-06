@@ -93,7 +93,10 @@
   .ledger td { border: 1px solid #7f9db9; padding: 5px 6px; }
   .ledger td.n { text-align: right; white-space: nowrap; } .ledger td.c { text-align: center; white-space: nowrap; }
   .ledger td.mishu { color: #b42318; font-weight: 700; }
-  .ledger td.name { min-width: 12em; }
+  .ledger { max-width: none; width: max-content; min-width: 100%; }
+  .ledger td.t { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ledger td.name { min-width: 10em; max-width: 14em; } .ledger td.addr { min-width: 12em; max-width: 16em; }
+  .ledger td.bikou { min-width: 14em; max-width: 22em; }
   .ledger tr:nth-child(even) td { background: #f7f9fc; }
   .ledger tr.total td { background: #d9d9d9; font-weight: 700; border-top: 2px solid #0070c0; }
   .ledger-empty { text-align: center; padding: 24px; }
@@ -101,7 +104,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>データ編集 <small>Ver 12/06-h</small></h1>
+  <h1>データ編集 <small>Ver 12/06-i</small></h1>
   <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
   </button>
@@ -425,8 +428,14 @@ $("#searchBtn").onclick = async () => {
 };
 
 // ── 検索結果の一覧（売掛台帳の形） ──
-const COLS = [["date", "作業日", "c"], ["work_no", "作業No", "c"], ["kind", "種別", "c"], ["name", "得意先", ""], ["tantou", "担当", "c"],
-  ["seikyu", "請求額", "n"], ["nyukin", "入金額", "n"], ["nyukin_date", "入金日", "c"], ["mishu", "未収額", "n"]];
+// 作業日報の全項目＋売掛台帳の項目（[キー, 見出し, 書式] n=数値 c=中央 t=折り返し）
+const COLS = [["date", "作業日", "c"], ["work_no", "作業No", "c"], ["kind", "種別", "c"], ["area", "地区", "c"],
+  ["customer_no", "顧客番号", "c"], ["name", "得意先", "t"], ["address", "設置場所", "t"], ["tantou", "担当", "c"],
+  ["persons", "人槽", "n"], ["volume", "処理量(㎥)", "n"], ["paren", "( )内記入値", "n"], ["main", "清掃・点検", "n"],
+  ["touyaku", "投薬", "n"], ["plate", "プレート", "n"], ["sonota", "その他", "n"], ["uriage", "売上額", "n"],
+  ["genkin", "現金入金", "n"], ["seikyu", "請求額", "n"], ["nyukin", "入金額", "n"], ["nyukin_date", "入金日", "c"],
+  ["mishu", "未収額", "n"], ["bikou", "備考", "t"]];
+const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
 function listRows() {
   return result.rows.filter((r) => (view.kind === "all" || r.kind === view.kind)
     && (view.filter === "all" || (view.filter === "mishu" ? r.mishu > 0 : r.nyukin > 0)));
@@ -445,13 +454,15 @@ function renderList() {
     const tr = t.insertRow();
     COLS.forEach(([k, , f]) => {
       const v = r[k], td = tr.insertCell();
-      td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "");
-      td.textContent = f === "n" ? (v === "" || v === undefined ? "" : Number(v).toLocaleString("ja-JP")) : k === "date" ? slash(v) : (v ?? "");
+      td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "");
+      const money = SUMS.includes(k);
+      td.textContent = f === "n" ? (v === "" || v === undefined || v === null ? "" : money ? Number(v).toLocaleString("ja-JP") : String(v)) : k === "date" ? slash(v) : (v ?? "");
     });
   });
   const tot = t.insertRow(); tot.className = "total";
-  const lab = tot.insertCell(); lab.colSpan = 5; lab.textContent = `合　計（${rows.length}件）`;
-  ["seikyu", "nyukin", "", "mishu"].forEach((k) => { const c = tot.insertCell(); c.className = "n"; if (k) c.textContent = rows.reduce((s, r) => s + (Number(r[k]) || 0), 0).toLocaleString("ja-JP"); });
+  const first = COLS.findIndex((c) => SUMS.includes(c[0]));
+  const lab = tot.insertCell(); lab.colSpan = first; lab.textContent = `合　計（${rows.length}件）`;
+  COLS.slice(first).forEach(([k]) => { const c = tot.insertCell(); c.className = "n"; if (SUMS.includes(k)) c.textContent = rows.reduce((s, r) => s + (Number(r[k]) || 0), 0).toLocaleString("ja-JP"); });
   body.appendChild(t);
 }
 function openList() {
