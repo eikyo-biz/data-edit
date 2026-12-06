@@ -133,7 +133,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/06-v</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/06-w</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -599,7 +599,15 @@ function setEdit(on) {
   const y = $("#listBody").scrollTop, x = $("#listBody").scrollLeft;
   renderList(); $("#listBody").scrollTop = y; $("#listBody").scrollLeft = x;
 }
-$("#editBtn").onclick = () => setEdit(!view.edit);
+// データ保存：直した値があれば、COCONA へ送るか確認する（キャンセルなら編集を続ける）
+$("#editBtn").onclick = async () => {
+  if (!view.edit) return setEdit(true);
+  if (changedCount()) {
+    if (!(await ask("この内容でCOCONAにデータ送信しますか？", "データ送信"))) return;
+    await note("COCONA へのデータ送信はまだ作っていません。" + String.fromCharCode(10) + "直した値はこの画面の中にだけ残ります。");
+  }
+  setEdit(false);
+};
 function openList() {
   $("#listTitle").textContent = `検索結果（${result.rows.length}件）`;
   $("#editBtn").textContent = view.edit ? "データ保存" : "データ編集"; $("#editNote").classList.toggle("hidden", !view.edit);
