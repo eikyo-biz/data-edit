@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>データ編集</title>
+<title>COCONAデータ編集</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -106,7 +106,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>データ編集 <small>Ver 12/06-j</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/06-k</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -517,7 +517,14 @@ $("#calPrev").onclick = () => moveCal(-1);
 $("#calNext").onclick = () => moveCal(1);
 $("#calCancel").onclick = () => $("#dateDlg").close();
 let calTarget = "#fromDate";
-$("#calOk").onclick = () => { if (cal.sel) $(calTarget).value = cal.sel; $("#dateDlg").close(); updateUI(); };
+// 開始日を選ぶと終了日も同じ日にする（終了日は必要なら後の日に変える）。終了日は開始日より前にできない
+$("#calOk").onclick = () => {
+  if (!cal.sel) { $("#dateDlg").close(); return; }
+  if (calTarget === "#toDate" && $("#fromDate").value && cal.sel < $("#fromDate").value) return note("終了日は開始日以降の日を選んでください");
+  $(calTarget).value = cal.sel;
+  if (calTarget === "#fromDate") $("#toDate").value = cal.sel;
+  $("#dateDlg").close(); updateUI();
+};
 [["#fromDate", "開始日を選ぶ"], ["#toDate", "終了日を選ぶ"]].forEach(([q, head]) => {
   $(q).addEventListener("mousedown", (e) => e.preventDefault());
   $(q).onclick = (e) => {
