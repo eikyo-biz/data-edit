@@ -263,12 +263,12 @@ $("#searchBtn").onclick = async () => {
 // ── 検索結果の一覧（売掛台帳の形） ──
 // 作業日報の全項目＋売掛台帳の項目（[キー, 見出し, 書式] n=数値 c=中央 t=折り返し）
 // [キー, 見出し, 書式, 列幅(em)]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
-const COLS = [["date", "作業日", "c", 9.5], ["work_no", "作業No", "c", 7.5], ["kind", "種別", "c", 4.5], ["area", "地区", "c", 5],
-  ["customer_no", "顧客番号", "c", 6.5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 8.5],
-  ["persons", "人槽", "n", 5.5], ["volume", "処理量(㎥)", "n", 7], ["main", "清掃・点検", "n", 7.5],
-  ["touyaku", "投薬", "n", 6.5], ["plate", "プレート", "n", 6.5], ["sonota", "その他", "n", 6.5], ["uriage", "売上額", "n", 7.5],
-  ["genkin", "現金入金", "n", 7.5], ["seikyu", "請求額", "n", 7.5], ["nyukin", "入金額", "n", 7.5], ["nyukin_date", "入金日", "c", 9.5],
-  ["mishu", "未収額", "n", 7.5], ["bikou", "備考", "t", 20]];
+const COLS = [["date", "作業日", "c", 9], ["work_no", "作業No", "c", 6.5], ["kind", "種別", "c", 4], ["area", "地区", "c", 4.5],
+  ["customer_no", "顧客番号", "c", 5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 8],
+  ["persons", "人槽", "n", 3.5], ["volume", "処理量(㎥)", "n", 5], ["main", "清掃・点検", "n", 6],
+  ["touyaku", "投薬", "n", 5.5], ["plate", "プレート", "n", 5.5], ["sonota", "その他", "n", 5.5], ["uriage", "売上額", "n", 6],
+  ["genkin", "現金入金", "n", 6], ["seikyu", "請求額", "n", 6], ["nyukin", "入金額", "n", 6], ["nyukin_date", "入金日", "c", 9],
+  ["mishu", "未収額", "n", 6], ["bikou", "備考", "t", 20]];
 const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
 function listRows() {
   return result.rows.filter((r) => (view.kind === "all" || r.kind === view.kind)
