@@ -264,7 +264,7 @@ $("#searchBtn").onclick = async () => {
 // 作業日報の全項目＋売掛台帳の項目（[キー, 見出し, 書式] n=数値 c=中央 t=折り返し）
 // [キー, 見出し, 書式, 列幅(em), 詳細]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
 // 詳細=true の列（請求No・請求先No・請求ステータス・入金担当者・前受金）は「請求の詳細を表示」を押したときだけ出す
-const ALL_COLS = [["date", "作業日", "c", 9], ["work_no", "作業No", "c", 6.5], ["kind", "種別", "c", 4], ["area", "地区", "c", 4.5],
+const ALL_COLS = [["_edit", "編集", "c", 3.5], ["date", "作業日", "c", 9], ["work_no", "作業No", "c", 6.5], ["kind", "種別", "c", 4], ["area", "地区", "c", 4.5],
   ["customer_no", "顧客番号", "c", 5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 8],
   ["persons", "人槽", "n", 3.5], ["volume", "処理量(㎥)", "n", 5], ["main", "清掃・点検", "n", 6],
   ["touyaku", "投薬", "n", 5.5], ["plate", "プレート", "n", 5.5], ["sonota", "その他", "n", 5.5], ["uriage", "売上額", "n", 6],
@@ -276,7 +276,7 @@ const ALL_COLS = [["date", "作業日", "c", 9], ["work_no", "作業No", "c", 6.
 let COLS = ALL_COLS;  // 表示中の列（renderList で詳細の表示・非表示に合わせて決める）
 const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
 function listRows() {
-  return result.rows.filter((r) => (view.kind === "all" || r.kind === view.kind)
+  return result.rows.filter((r) => !r._deleted && (view.kind === "all" || r.kind === view.kind)
     && (view.filter === "all" || (view.filter === "mishu" ? r.mishu > 0 : r.nyukin > 0)));
 }
 function renderList() {
@@ -299,10 +299,12 @@ function renderList() {
     const tr = t.insertRow();
     COLS.forEach(([k, , f]) => {
       const v = r[k], td = tr.insertCell();
+      if (k === "_edit") { td.className = "c pen-cell"; td.appendChild(penButton(r)); return; }
       td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "") + (k === "keiyaku" ? " keep" : "");
       if (view.edit && EDITABLE.includes(k)) { editCell(td, r, k, f, tr); return; }
       if (view.edit && k === "uriage") td.classList.add("uriage-calc");
       td.textContent = cellText(k, f, v);
+      if (r._orig && k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")) td.classList.add("changed");
     });
   });
   const tot = t.insertRow(); tot.className = "total";
@@ -329,10 +331,14 @@ function updateTotals(rows = listRows()) {
 // 売上額は金額の合計、未収額は請求額－入金額で自動計算
 const EDITABLE = ["date", "tantou", "persons", "volume", "main", "touyaku", "plate", "sonota", "genkin", "nyukin", "nyukin_date", "bikou"];
 const PARTS = ["main", "touyaku", "plate", "sonota"];
-function changedCount() { return result.rows.reduce((n, r) => n + (r._orig ? EDITABLE.filter((k) => k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")).length : 0), 0); }
+function fixedCount() { return result.rows.reduce((n, r) => n + (r._orig && !r._deleted ? EDITABLE.filter((k) => k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")).length : 0), 0); }
+function deletedCount() { return result.rows.filter((r) => r._deleted).length; }
+function changedCount() { return fixedCount() + deletedCount(); }
 function updateEditNote() {
-  const n = changedCount();
-  $("#editNote").textContent = n ? `${n}か所を直しました（COCONA にはまだ入力されません）` : "";
+  const n = fixedCount(), d = deletedCount();
+  const t = [n ? `${n}か所を直しました` : "", d ? `${d}行を削除しました` : ""].filter(Boolean).join("・");
+  $("#editNote").textContent = t ? `${t}（COCONA にはまだ入力されません）` : "";
+  $("#editNote").classList.toggle("hidden", !view.edit && !t);
 }
 function editCell(td, r, k, f, tr) {
   td.classList.add("ed");
@@ -350,17 +356,11 @@ function editCell(td, r, k, f, tr) {
   const mark = () => td.classList.toggle("changed", !!r._orig && k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? ""));
   mark();
   inp.onchange = () => {
-    let v = String(inp.value).trim();
-    if (f === "n" && v !== "") {
-      const x = Number(v.replace(/[,，円\s]/g, "").replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
-      if (!Number.isFinite(x) || x < 0) { note("数字を入力してください"); inp.value = r[k] ?? ""; return; }
-      v = SUMS.includes(k) ? Math.round(x) : x;
-    }
-    if (k === "date" && !v) { note("作業日は空にできません"); inp.value = r[k]; return; }
+    let v = readValue(k, f, inp.value);
+    if (v instanceof Error) { note(v.message); inp.value = k === "nyukin_date" ? String(r[k] ?? "").replace(/\//g, "-") : r[k] ?? ""; return; }
     r._orig = r._orig || {};
     if (!(k in r._orig)) r._orig[k] = r[k];
     if (PARTS.includes(k) && !("uriage" in r._orig)) r._orig.uriage = r.uriage;
-    if (k === "nyukin_date") v = v.replace(/-/g, "/");  // 入金日は COCONA の形（yyyy/mm/dd）で持つ
     if (k === "nyukin" && !("mishu" in r._orig)) r._orig.mishu = r.mishu;
     r[k] = v; inp.value = k === "nyukin_date" ? v.replace(/\//g, "-") : v;
     if (k === "tantou") r.tantou_id = inp.selectedOptions[0]?.dataset.id || "";
@@ -382,11 +382,108 @@ function editCell(td, r, k, f, tr) {
   };
   td.appendChild(inp);
 }
+// 入力欄の文字 → 持つ値（数字の列は数値、入金日は COCONA の形 yyyy/mm/dd）。入力が正しくないときは Error
+function readValue(k, f, raw) {
+  let v = String(raw ?? "").trim();
+  if (f === "n" && v !== "") {
+    const x = Number(v.replace(/[,，円\s]/g, "").replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
+    if (!Number.isFinite(x) || x < 0) return new Error(`${colName(k)}：数字を入力してください`);
+    v = SUMS.includes(k) ? Math.round(x) : x;
+  }
+  if (k === "date" && !v) return new Error("作業日は空にできません");
+  if (k === "nyukin_date") v = v.replace(/-/g, "/");
+  return v;
+}
+const colName = (k) => (ALL_COLS.find((c) => c[0] === k) || [k, k])[1].replace(/\u200b/g, "");
+
+// ── 1行の編集ダイアログ：一覧の「編集」列の鉛筆から開き、1行の全項目を見ながら直す ──
+// 保存・削除はこの画面の中だけ（COCONA への送信はまだ）。キャンセルは何も変えずに閉じる
+function penButton(r) {
+  const b = el("button", "pen"); b.type = "button"; b.title = "この行を編集"; b.setAttribute("aria-label", "この行を編集");
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "18"); svg.setAttribute("height", "18");
+  p.setAttribute("d", "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z");
+  p.setAttribute("fill", "currentColor"); svg.appendChild(p); b.appendChild(svg);
+  b.onclick = () => openRow(r);
+  return b;
+}
+function openRow(r) {
+  const d = $("#rowDlg"), body = $("#rowBody"), draft = { ...r }, inputs = {};
+  $("#rowTitle").textContent = `${r.work_no || ""}　${r.name || ""}`;
+  body.replaceChildren();
+  const show = (k) => { const c = ALL_COLS.find((x) => x[0] === k); return cellText(k, c[2], draft[k]); };
+  const calc = {};  // 自動計算の項目（売上額・未収額）の表示欄
+  ALL_COLS.filter((c) => c[0] !== "_edit").forEach(([k, , f]) => {
+    const box = el("div", "rf" + (k === "bikou" ? " wide" : k === "address" || k === "name" ? " half" : ""));
+    box.appendChild(el("span", "rf-l", colName(k)));
+    if (!EDITABLE.includes(k)) {
+      const v = el("div", "rf-v" + (f === "n" ? " num" : ""), show(k) === "" ? "－" : show(k));
+      if (k === "uriage" || k === "mishu") calc[k] = v;
+      box.appendChild(v); body.appendChild(box); return;
+    }
+    let inp;
+    if (k === "tantou") {  // 担当：COCONA に登録されている作業員から選ぶ（表には名字を入れる）
+      inp = el("select");
+      const sur = (n) => n.trim().split(/[\s　]+/)[0];
+      const ws = [...$("#workerInput").options].filter((o) => o.value).map((o) => ({ id: o.value, name: o.textContent.trim() }));
+      if (!draft[k]) inp.appendChild(new Option("", ""));
+      if (draft[k] && !ws.some((w) => sur(w.name) === draft[k])) inp.appendChild(new Option(draft[k], draft[k]));
+      ws.forEach((w) => { const o = new Option(w.name, sur(w.name)); o.dataset.id = w.id; inp.appendChild(o); });
+    } else if (k === "bikou") { inp = el("textarea"); inp.rows = 3; }
+    else { inp = el("input"); inp.type = k === "date" || k === "nyukin_date" ? "date" : "text"; if (inp.type === "date") inp.max = today; if (f === "n") inp.inputMode = "decimal"; }
+    inp.autocomplete = "off";
+    inp.value = k === "date" || k === "nyukin_date" ? String(draft[k] ?? "").replace(/\//g, "-") : draft[k] ?? "";
+    if (f === "n") inp.classList.add("num");
+    inp.onchange = () => {
+      const v = readValue(k, f, inp.value);
+      if (v instanceof Error) { note(v.message); return; }
+      draft[k] = v;
+      if (k === "tantou") draft.tantou_id = inp.selectedOptions[0]?.dataset.id || "";
+      if (PARTS.includes(k)) {  // 売上額＝4つの金額の合計
+        const any = PARTS.some((p) => draft[p] !== "" && draft[p] !== undefined && draft[p] !== null);
+        draft.uriage = any ? PARTS.reduce((s, p) => s + (Number(draft[p]) || 0), 0) : "";
+        calc.uriage.textContent = show("uriage") || "－";
+      }
+      if (k === "nyukin" && draft.seikyu !== "" && draft.seikyu !== undefined && draft.seikyu !== null) {  // 未収額＝請求額－入金額
+        draft.mishu = Math.max(0, (Number(draft.seikyu) || 0) - (Number(draft.nyukin) || 0));
+        calc.mishu.textContent = show("mishu") || "－";
+      }
+      box.classList.toggle("changed", String(r[k] ?? "") !== String(draft[k] ?? ""));
+    };
+    inputs[k] = inp; box.appendChild(inp); body.appendChild(box);
+  });
+  $("#rowCancel").onclick = () => d.close();
+  d.oncancel = () => {};
+  $("#rowSave").onclick = () => {
+    // 入力欄で確定していない値（onchange 前）も読む
+    for (const [k, inp] of Object.entries(inputs)) {
+      const c = ALL_COLS.find((x) => x[0] === k), v = readValue(k, c[2], inp.value);
+      if (v instanceof Error) return note(v.message);
+      if (String(v ?? "") !== String(draft[k] ?? "")) { inp.onchange(); }
+    }
+    const keys = [...EDITABLE, "uriage", "mishu"].filter((k) => String(r[k] ?? "") !== String(draft[k] ?? ""));
+    if (keys.length) {
+      r._orig = r._orig || {};
+      keys.forEach((k) => { if (!(k in r._orig)) r._orig[k] = r[k]; r[k] = draft[k]; });
+      if ("tantou_id" in draft) r.tantou_id = draft.tantou_id;
+    }
+    d.close(); refreshList();
+  };
+  $("#rowDelete").onclick = async () => {
+    if (!(await ask(`${r.work_no}（${r.name || ""}）の行を削除しますか？` + String.fromCharCode(10) + "（この画面の一覧から消えます。COCONA にはまだ送られません）", "削除する"))) return;
+    r._deleted = true; d.close(); refreshList();
+  };
+  d.showModal(); body.scrollTop = 0;
+}
+function refreshList() {
+  const y = $("#listBody").scrollTop, x = $("#listBody").scrollLeft;
+  $("#listTitle").textContent = `検索結果（${result.rows.filter((r) => !r._deleted).length}件）`;
+  renderList(); updateEditNote(); $("#listBody").scrollTop = y; $("#listBody").scrollLeft = x;
+}
 function setEdit(on) {
   view.edit = on;
   $("#editBtn").textContent = on ? "データ保存" : "データ編集";
-  $("#editNote").classList.toggle("hidden", !on);
-  if (on) updateEditNote();
+  updateEditNote();
   const y = $("#listBody").scrollTop, x = $("#listBody").scrollLeft;
   renderList(); $("#listBody").scrollTop = y; $("#listBody").scrollLeft = x;
 }
@@ -400,8 +497,8 @@ $("#editBtn").onclick = async () => {
   setEdit(false);
 };
 function openList() {
-  $("#listTitle").textContent = `検索結果（${result.rows.length}件）`;
-  $("#editBtn").textContent = view.edit ? "データ保存" : "データ編集"; $("#editNote").classList.toggle("hidden", !view.edit);
+  $("#listTitle").textContent = `検索結果（${result.rows.filter((r) => !r._deleted).length}件）`;
+  $("#editBtn").textContent = view.edit ? "データ保存" : "データ編集"; updateEditNote();
   renderList(); $("#listScreen").classList.remove("hidden"); $("#listBody").scrollTop = 0;
 }
 document.querySelectorAll("#kindTabs button").forEach((b) => b.onclick = () => { view.kind = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
