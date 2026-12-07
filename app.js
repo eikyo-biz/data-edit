@@ -263,15 +263,16 @@ $("#searchBtn").onclick = async () => {
 // ── 検索結果の一覧（売掛台帳の形） ──
 // 作業日報の全項目＋売掛台帳の項目（[キー, 見出し, 書式] n=数値 c=中央 t=折り返し）
 // [キー, 見出し, 書式, 列幅(em), 詳細]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
-// 詳細=true の列（請求No・請求先No・入金担当者）は「請求の詳細を表示」を押したときだけ出す
+// 詳細=true の列（請求No・請求先No・請求ステータス・入金担当者・前受金）は「請求の詳細を表示」を押したときだけ出す
 const ALL_COLS = [["date", "作業日", "c", 9], ["work_no", "作業No", "c", 6.5], ["kind", "種別", "c", 4], ["area", "地区", "c", 4.5],
   ["customer_no", "顧客番号", "c", 5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 8],
   ["persons", "人槽", "n", 3.5], ["volume", "処理量(㎥)", "n", 5], ["main", "清掃・点検", "n", 6],
   ["touyaku", "投薬", "n", 5.5], ["plate", "プレート", "n", 5.5], ["sonota", "その他", "n", 5.5], ["uriage", "売上額", "n", 6],
   ["genkin", "現金入金", "n", 6], ["inv_no", "請求No", "c", 6.5, true], ["seikyusaki_no", "請求先No", "c", 6.5, true],
+  ["inv_status", "請求​ステータス", "c", 5.5, true],
   ["keiyaku", "支払契約", "t", 6.5], ["seikyu", "請求額", "n", 6], ["nyukin", "入金額", "n", 6], ["nyukin_date", "入金日", "c", 9],
   ["nyukin_tantou", "入金担当者", "c", 6.5, true], ["nyukin_status", "入金​ステータス", "c", 5.5],
-  ["mishu", "未収額", "n", 6], ["bikou", "備考", "t", 20]];
+  ["mishu", "未収額", "n", 6], ["maeuke", "前受金", "c", 6, true], ["bikou", "備考", "t", 20]];
 let COLS = ALL_COLS;  // 表示中の列（renderList で詳細の表示・非表示に合わせて決める）
 const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
 function listRows() {
@@ -405,7 +406,7 @@ function openList() {
 }
 document.querySelectorAll("#kindTabs button").forEach((b) => b.onclick = () => { view.kind = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
 document.querySelectorAll("#filterTabs button").forEach((b) => b.onclick = () => { view.filter = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
-// 請求の詳細（請求No・請求先No・入金担当者）の列を出す・隠す
+// 請求の詳細（請求No・請求先No・請求ステータス・入金担当者・前受金）の列を出す・隠す
 $("#detailBtn").onclick = () => { view.detail = !view.detail; const y = $("#listBody").scrollTop; renderList(); $("#listBody").scrollTop = y; };
 // 検索に戻る：直した値があれば、保存されていない（COCONA に入っていない）ことを確認してから戻る
 $("#listClose").onclick = async () => {
