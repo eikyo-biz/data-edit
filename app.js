@@ -262,13 +262,17 @@ $("#searchBtn").onclick = async () => {
 
 // ── 検索結果の一覧（売掛台帳の形） ──
 // 作業日報の全項目＋売掛台帳の項目（[キー, 見出し, 書式] n=数値 c=中央 t=折り返し）
-// [キー, 見出し, 書式, 列幅(em)]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
-const COLS = [["date", "作業日", "c", 9], ["work_no", "作業No", "c", 6.5], ["kind", "種別", "c", 4], ["area", "地区", "c", 4.5],
+// [キー, 見出し, 書式, 列幅(em), 詳細]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
+// 詳細=true の列（請求No・請求先No・入金担当者）は「請求の詳細を表示」を押したときだけ出す
+const ALL_COLS = [["date", "作業日", "c", 9], ["work_no", "作業No", "c", 6.5], ["kind", "種別", "c", 4], ["area", "地区", "c", 4.5],
   ["customer_no", "顧客番号", "c", 5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 8],
   ["persons", "人槽", "n", 3.5], ["volume", "処理量(㎥)", "n", 5], ["main", "清掃・点検", "n", 6],
   ["touyaku", "投薬", "n", 5.5], ["plate", "プレート", "n", 5.5], ["sonota", "その他", "n", 5.5], ["uriage", "売上額", "n", 6],
-  ["genkin", "現金入金", "n", 6], ["seikyu", "請求額", "n", 6], ["nyukin", "入金額", "n", 6], ["nyukin_date", "入金日", "c", 9],
+  ["genkin", "現金入金", "n", 6], ["inv_no", "請求No", "c", 6.5, true], ["seikyusaki_no", "請求先No", "c", 6.5, true],
+  ["keiyaku", "支払契約", "t", 6.5], ["seikyu", "請求額", "n", 6], ["nyukin", "入金額", "n", 6], ["nyukin_date", "入金日", "c", 9],
+  ["nyukin_tantou", "入金担当者", "c", 6.5, true], ["nyukin_status", "入金​ステータス", "c", 5.5],
   ["mishu", "未収額", "n", 6], ["bikou", "備考", "t", 20]];
+let COLS = ALL_COLS;  // 表示中の列（renderList で詳細の表示・非表示に合わせて決める）
 const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
 function listRows() {
   return result.rows.filter((r) => (view.kind === "all" || r.kind === view.kind)
@@ -282,16 +286,19 @@ function renderList() {
   body.replaceChildren(el("p", "muted", condText(result)));
   if (!result.invoices_ok) body.appendChild(el("p", "warn", "COCONA の入金管理を開けなかったため、請求額・入金額は空欄です（アカウントの権限を確認してください）"));
   if (!rows.length) { body.appendChild(el("p", "ledger-empty", "該当するデータはありません")); return; }
+  COLS = ALL_COLS.filter((c) => view.detail || !c[4]);
+  $("#detailBtn").textContent = view.detail ? "請求の詳細を隠す" : "請求の詳細を表示";
   const t = el("table", "ledger" + (view.edit ? " editing" : "")), cg = el("colgroup");
   COLS.forEach((c) => { const col = el("col"); col.style.width = c[3] + "em"; cg.appendChild(col); });
   t.appendChild(cg); t.style.width = COLS.reduce((a, c) => a + c[3], 0) + "em";
   const hr = t.insertRow();
-  COLS.forEach((c) => hr.appendChild(el("th", view.edit && EDITABLE.includes(c[0]) ? "ed" : "", c[1])));
+  // 見出し・値の ​（ゼロ幅スペース）の位置でだけ折り返す（keep：文字の途中で折り返さない）
+  COLS.forEach((c) => hr.appendChild(el("th", (view.edit && EDITABLE.includes(c[0]) ? "ed" : "") + (c[1].includes("​") ? " keep" : ""), c[1])));
   rows.forEach((r) => {
     const tr = t.insertRow();
     COLS.forEach(([k, , f]) => {
       const v = r[k], td = tr.insertCell();
-      td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "");
+      td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "") + (k === "keiyaku" ? " keep" : "");
       if (view.edit && EDITABLE.includes(k)) { editCell(td, r, k, f, tr); return; }
       if (view.edit && k === "uriage") td.classList.add("uriage-calc");
       td.textContent = cellText(k, f, v);
@@ -306,6 +313,7 @@ function renderList() {
 }
 function cellText(k, f, v) {
   if (f === "n") return v === "" || v === undefined || v === null ? "" : SUMS.includes(k) ? Number(v).toLocaleString("ja-JP") : String(v);
+  if (k === "keiyaku") return String(v ?? "").replace("(", "​(");  // 支払契約は「現金払い／(随時請求)」のように括弧の前で折り返す
   if (k === "area") return String(v ?? "").trim().replace(/(営業所|支店)$/, "");  // 地区は列からはみ出さないよう「◯◯営業所」「◯◯支店」の「営業所」「支店」を表示しない
   return k === "date" ? slash(v) : (v ?? "");
 }
@@ -397,6 +405,8 @@ function openList() {
 }
 document.querySelectorAll("#kindTabs button").forEach((b) => b.onclick = () => { view.kind = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
 document.querySelectorAll("#filterTabs button").forEach((b) => b.onclick = () => { view.filter = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
+// 請求の詳細（請求No・請求先No・入金担当者）の列を出す・隠す
+$("#detailBtn").onclick = () => { view.detail = !view.detail; const y = $("#listBody").scrollTop; renderList(); $("#listBody").scrollTop = y; };
 // 検索に戻る：直した値があれば、保存されていない（COCONA に入っていない）ことを確認してから戻る
 $("#listClose").onclick = async () => {
   if (result && changedCount() && !(await ask("データは保存されていません" + String.fromCharCode(10) + "検索に戻りますか？", "検索に戻る"))) return;
