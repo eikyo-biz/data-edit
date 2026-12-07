@@ -441,7 +441,7 @@ function openRow(r) {
       if (!draft[k]) inp.appendChild(new Option("", ""));
       if (draft[k] && !ws.some((w) => sur(w.name) === draft[k])) inp.appendChild(new Option(draft[k], draft[k]));
       ws.forEach((w) => { const o = new Option(w.name, sur(w.name)); o.dataset.id = w.id; inp.appendChild(o); });
-    } else if (k === "bikou") { inp = el("textarea"); inp.rows = 2; }
+    } else if (k === "bikou") { inp = el("textarea"); inp.rows = 1; }
     else { inp = el("input"); inp.type = k === "date" || k === "nyukin_date" ? "date" : "text"; if (inp.type === "date") inp.max = today; if (f === "n") inp.inputMode = "decimal"; }
     inp.autocomplete = "off";
     inp.value = k === "date" || k === "nyukin_date" ? String(draft[k] ?? "").replace(/\//g, "-") : draft[k] ?? "";
