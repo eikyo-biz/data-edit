@@ -407,19 +407,31 @@ function penButton(r) {
   b.onclick = () => openRow(r);
   return b;
 }
+const ROW_BLOCKS = [
+  ["基本", ["date", "work_no", "kind", "area", "customer_no", "name", "address"]],
+  ["作業・金額", ["tantou", "persons", "volume", "main", "touyaku", "plate", "sonota", "uriage", "genkin"]],
+  ["請求・入金", ["keiyaku", "inv_no", "seikyusaki_no", "inv_status", "seikyu", "nyukin", "nyukin_date", "nyukin_tantou", "nyukin_status", "mishu", "maeuke"]],
+];
 function openRow(r) {
   const d = $("#rowDlg"), body = $("#rowBody"), draft = { ...r }, inputs = {};
   $("#rowTitle").textContent = `${r.work_no || ""}　${r.name || ""}`;
   body.replaceChildren();
   const show = (k) => { const c = ALL_COLS.find((x) => x[0] === k); return cellText(k, c[2], draft[k]); };
   const calc = {};  // 自動計算の項目（売上額・未収額）の表示欄
+  // 項目は左から「基本」「作業・金額」「請求・入金」のブロックに縦に並べ、備考だけ下に横いっぱいで置く
+  const blockOf = {};
+  ROW_BLOCKS.forEach(([title, keys]) => {
+    const b = el("section", "rf-block"); b.appendChild(el("h3", "rf-bh", title)); body.appendChild(b);
+    keys.forEach((k) => { blockOf[k] = b; });
+  });
+  const place = (k, box) => (blockOf[k] || body).appendChild(box);
   ALL_COLS.filter((c) => c[0] !== "_edit").forEach(([k, , f]) => {
-    const box = el("div", "rf" + (k === "bikou" ? " wide" : k === "address" || k === "name" ? " half" : ""));
+    const box = el("div", "rf" + (k === "bikou" ? " wide" : ""));
     box.appendChild(el("span", "rf-l", colName(k)));
     if (!EDITABLE.includes(k)) {
       const v = el("div", "rf-v" + (f === "n" ? " num" : ""), show(k) === "" ? "－" : show(k));
       if (k === "uriage" || k === "mishu") calc[k] = v;
-      box.appendChild(v); body.appendChild(box); return;
+      box.appendChild(v); place(k, box); return;
     }
     let inp;
     if (k === "tantou") {  // 担当：COCONA に登録されている作業員から選ぶ（表には名字を入れる）
@@ -450,7 +462,7 @@ function openRow(r) {
       }
       box.classList.toggle("changed", String(r[k] ?? "") !== String(draft[k] ?? ""));
     };
-    inputs[k] = inp; box.appendChild(inp); body.appendChild(box);
+    inputs[k] = inp; box.appendChild(inp); place(k, box);
   });
   $("#rowCancel").onclick = () => d.close();
   d.oncancel = () => {};

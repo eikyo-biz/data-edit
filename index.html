@@ -103,15 +103,17 @@
   .ledger button.pen { padding: 3px 6px; border: 1px solid #7f9db9; border-radius: 6px; background: #fff; color: #0b63c5; line-height: 0; cursor: pointer; }
   .ledger button.pen:hover { background: #ddebf7; }
   .ledger td.changed { background: #ffd9a8 !important; }  /* 直した値 */
-  .row-dlg { width: min(1500px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 16px); }
-  .row-body { max-height: calc(100vh - 130px); overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px 12px; padding: 10px 16px; }
-  .row-body .rf { display: flex; flex-direction: column; gap: 2px; padding: 2px 6px; border-radius: 6px; }
-  .row-body .rf.wide { grid-column: 1 / -1; }
-  .row-body .rf.half { grid-column: span 2; }
+  .row-dlg { width: min(1040px, calc(100vw - 160px)); max-width: none; max-height: calc(100vh - 16px); }
+  .row-body { max-height: calc(100vh - 130px); overflow: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 18px; padding: 10px 16px; align-items: start; }
+  .row-body .rf-block { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .row-body .rf-bh { font-size: .85rem; margin: 0 0 4px; padding: 0 6px 4px; border-bottom: 2px solid #2ea043; color: var(--ink); }
+  .row-body .rf { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 8px; padding: 1px 6px; border-radius: 6px; }
+  .row-body .rf.wide { grid-column: 1 / -1; grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
+  .row-body .rf.wide .rf-l { padding-top: 6px; }
   .row-body .rf.changed { background: #ffd9a8; color: #000; }
   .row-body .rf-l { font-size: .8rem; color: var(--sub); }
   .row-body .rf.changed .rf-l { color: #7a3d00; }
-  .row-body .rf-v { padding: 5px 2px; min-height: 1.4em; }
+  .row-body .rf-v { padding: 5px 2px; min-height: 1.4em; overflow-wrap: anywhere; }
   .row-body .num { text-align: right; }
   .row-body input, .row-body select, .row-body textarea { width: 100%; box-sizing: border-box; padding: 5px 8px; font: inherit; border: 1px solid #b8a35a; border-radius: 6px; background: var(--bg); color: var(--ink); }
   .row-dlg .dlg-foot { align-items: center; flex-wrap: wrap; padding: 8px 16px; }
@@ -156,7 +158,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/07-o</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/07-q</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -265,6 +267,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1207-o"></script>
+<script src="app.js?v=1207-q"></script>
 </body>
 </html>
