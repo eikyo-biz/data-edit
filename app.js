@@ -179,6 +179,33 @@ async function runJob(request, stageText, limitSec = 900, quiet = false) {
     try { await wake?.release(); } catch {}
   }
 }
+// 起動時の後片付け：前回、画面を閉じた・電波が切れた等で消し損ねた一時データ（job/ ブランチ）と処理記録を消す。
+// 同じ処理用リポジトリを作業日報アプリや他の端末も使うので、実行中かもしれない新しいもの（1時間以内）には触らない
+const LEFTOVER_MIN = 60;
+async function cleanupLeftovers() {
+  if (!cfg().token) return;
+  const old = (t) => Number.isFinite(t) && Date.now() - t > LEFTOVER_MIN * 60000;
+  // ジョブID（job/YYYYMMDDHHMMSS-xxxx・端末の時刻）から作成時刻を読む
+  const jobTime = (name) => {
+    const m = /^job\/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})-/.exec(name);
+    return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : NaN;
+  };
+  try {
+    const rs = await gh(`/actions/workflows/${WORKFLOW}/runs?status=completed&per_page=100`);
+    for (const run of rs?.workflow_runs || []) {
+      if (!run.head_branch?.startsWith("job/") || !old(Date.parse(run.created_at))) continue;
+      try { await gh(`/actions/runs/${run.id}`, { method: "DELETE", allow404: true }); } catch {}
+    }
+  } catch {}
+  try {
+    const refs = await gh("/git/matching-refs/heads/job/");
+    for (const r of refs || []) {
+      const name = r.ref.replace("refs/heads/", "");
+      if (!old(jobTime(name))) continue;
+      try { await gh(`/git/refs/heads/${name}`, { method: "DELETE", allow404: true }); } catch {}
+    }
+  } catch {}
+}
 async function act(title, fn, stoppable = false) {
   busy = true; cancelJob = false; updateUI(); prog.open(title, stoppable);
   try {
@@ -593,3 +620,4 @@ $("#calOk").onclick = () => {
 });
 updateUI();
 loadWorkers();
+cleanupLeftovers();
