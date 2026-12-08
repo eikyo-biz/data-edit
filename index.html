@@ -38,7 +38,6 @@
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   button.small { padding: 4px 10px; font-size: .9rem; border-width: 1px; }
   button.green { background: #1e7b3c; border-color: #1e7b3c; color: #fff; font-weight: 600; }
-  #detailBtn { border: 2px solid #2ea043; min-width: 11em; }  /* 請求の詳細を表示／隠す：外枠を緑にして目立たせる */
   #mailInput::placeholder { color: var(--ink); opacity: .3; }
   .mail-list { list-style: none; padding: 0; margin: 8px 0 0; }
   .mail-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line);
@@ -136,6 +135,7 @@
   .ledger { max-width: none; table-layout: fixed; }
   .ledger td.t { white-space: pre-wrap; overflow-wrap: anywhere; }
   .ledger th { white-space: normal; }
+  .ledger th.eq { background: #e2efda; color: #375623; }  /* 設備マスタの列 */
   .ledger td { overflow-wrap: anywhere; }
   .ledger tr:nth-child(even) td { background: #f7f9fc; }
   .ledger tr.total td { background: #d9d9d9; font-weight: 700; border-top: 2px solid #0070c0; }
@@ -154,12 +154,36 @@
   .ledger.editing td.changed { background: #ffd9a8 !important; }
   .ledger.editing td.changed input { border-color: #e07b00; font-weight: 700; }
   .ledger.editing td.uriage-calc { color: #000; font-weight: 700; }
+  /* 金額：押すと品目・数量の選択画面を開く欄と、その画面 */
+  button.amount-pick { width: 100%; padding: 4px 6px; border: 1px solid #b8a35a; border-radius: 4px; background: #fff; color: #000; font: inherit; text-align: right; cursor: pointer; }
+  button.amount-pick::before { content: "▾ "; color: #7a5b00; float: left; }
+  button.amount-pick:hover { background: #fff4c2; }
+  .ledger.editing td.changed button.amount-pick { border-color: #e07b00; font-weight: 700; }
+  .item-dlg { width: min(760px, calc(100vw - 32px)); }
+  .item-body { max-height: calc(100vh - 200px); overflow: auto; }
+  .item-table { width: 100%; border-collapse: collapse; font-size: .92rem; margin-bottom: 10px; }
+  .item-table th { text-align: left; font-weight: 400; color: var(--sub); padding: 4px 6px; border-bottom: 2px solid var(--line); }
+  .item-table td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .item-table td.num { text-align: right; white-space: nowrap; }
+  .item-table select { width: 100%; padding: 5px; font: inherit; }
+  .item-table input { width: 6em; padding: 5px; font: inherit; text-align: right; }
+  .item-total { margin-right: auto; font-weight: 700; }
+  /* 設備マスタ：一覧の設備No（押すと全項目）と全項目の画面 */
+  .ledger button.eq-link { padding: 2px 6px; border: 1px solid #7f9db9; border-radius: 6px; background: #fff; color: #0b63c5; font-size: .85rem; text-decoration: underline; cursor: pointer; }
+  .ledger button.eq-link:hover { background: #e2efda; }
+  .eq-dlg { width: min(760px, calc(100vw - 32px)); }
+  .eq-body { max-height: calc(100vh - 170px); overflow: auto; }
+  .eq-sec { font-size: .95rem; margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 2px solid #2ea043; }
+  .eq-sec:first-child { margin-top: 0; }
+  .eq-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .eq-table th { width: 40%; text-align: left; font-weight: 400; color: var(--sub); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  .eq-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
   .edit-note { color: #7a5b00; font-size: .9rem; }
 </style>
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/08-d</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/08-i</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -209,8 +233,8 @@
   <div class="ledger-bar">
     <div class="tabs" id="kindTabs"><button data-v="all" class="on">すべて</button><button data-v="清掃">清掃</button><button data-v="点検">点検</button><button data-v="その他">その他</button></div>
     <div class="tabs" id="filterTabs"><button data-v="all" class="on">すべて</button><button data-v="mishu">未収のみ</button><button data-v="nyukin">入金のみ</button></div>
+    <div class="tabs" id="detailTabs"><button data-v="summary" class="on">概要</button><button data-v="all">すべて</button></div>
     <span class="muted" id="listCount"></span>
-    <button id="detailBtn">請求の詳細を表示</button>
     <button id="editBtn" class="green">データ編集</button>
     <span class="edit-note hidden" id="editNote"></span>
   </div>
@@ -251,6 +275,18 @@
   <div class="dlg-foot">
     <button id="rowDelete" class="danger">削除</button><button id="rowCancel">キャンセル</button><button id="rowSave" class="primary">保存</button></div>
 </dialog>
+<!-- 金額の品目・数量：金額の欄を押すと開く -->
+<dialog id="itemDlg" class="item-dlg">
+  <div class="dlg-head"><h2 id="itemTitle">品目・数量</h2></div>
+  <div class="dlg-body item-body" id="itemBody"></div>
+  <div class="dlg-foot"><span id="itemTotal" class="item-total"></span><button id="itemCancel">キャンセル</button><button id="itemOk" class="primary">OK</button></div>
+</dialog>
+<!-- 設備マスタの全項目：一覧の設備No から開く -->
+<dialog id="eqDlg" class="eq-dlg">
+  <div class="dlg-head"><h2 id="eqTitle">設備マスタ</h2></div>
+  <div class="dlg-body eq-body" id="eqBody"></div>
+  <div class="dlg-foot"><button id="eqClose" class="primary">閉じる</button></div>
+</dialog>
 <dialog id="askDlg">
   <div class="dlg-body"><p id="askMsg" style="margin:0;white-space:pre-wrap"></p></div>
   <div class="dlg-foot"><button id="askNo">キャンセル</button><button id="askYes" class="primary">OK</button></div>
@@ -268,6 +304,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1208-c"></script>
+<script src="app.js?v=1208-i"></script>
 </body>
 </html>

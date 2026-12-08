@@ -284,13 +284,13 @@ $("#searchBtn").onclick = async () => {
   if (!found) return;
   if (!found.rows.length) return note(`該当するデータはありません
 （${condText(found)}）`);
-  result = found; view.kind = "all"; view.filter = "all"; view.edit = false; openList();
+  result = found; view.kind = "all"; view.filter = "all"; view.detail = false; view.edit = false; openList();
 };
 
 // ── 検索結果の一覧（売掛台帳の形） ──
 // 作業日報の全項目＋売掛台帳の項目（[キー, 見出し, 書式] n=数値 c=中央 t=折り返し）
 // [キー, 見出し, 書式, 列幅(em), 詳細]：列幅を決めておき、タブや編集の切り替えで列の幅が変わらないようにする
-// 詳細=true の列（請求No・請求先No・請求ステータス・入金担当者・前受金）は「請求の詳細を表示」を押したときだけ出す
+// 詳細=true の列（請求No・請求先No・請求ステータス・入金担当者・前受金）は「すべて」タブのときだけ出す（「概要」では隠す）
 const ALL_COLS = [["_edit", "編集", "c", 3.5], ["date", "作業日", "c", 7], ["work_no", "作業No", "c", 6.5], ["kind", "種別", "c", 4], ["area", "地区", "c", 4.5],
   ["customer_no", "顧客番号", "c", 5], ["name", "得意先", "t", 13], ["address", "設置場所", "t", 15], ["tantou", "担当", "c", 5],
   ["persons", "人槽", "n", 3.5], ["volume", "処理量(㎥)", "n", 5], ["main", "清掃・点検", "n", 6],
@@ -301,6 +301,14 @@ const ALL_COLS = [["_edit", "編集", "c", 3.5], ["date", "作業日", "c", 7], 
   ["nyukin_tantou", "入金担当者", "c", 6.5, true], ["nyukin_status", "入金​ステータス", "c", 5.5],
   ["mishu", "未収額", "n", 5], ["maeuke", "前受金", "c", 6, true], ["bikou", "備考", "t", 20]];
 let COLS = ALL_COLS;  // 表示中の列（renderList で詳細の表示・非表示に合わせて決める）
+// 設備マスタの列（「すべて」タブのときだけ、金額の列の左に出す）。一覧には主な項目だけを出し、
+// 設備No を押すと全項目（COCONA の設備の詳細画面と同じ並び）を別の画面で見せる。キーは "eq:項目名"
+const EQ_SHOW = [["設備No", 7], ["設備種別", 7], ["処理方式", 8], ["対応人槽数", 5], ["実容量（㎥）", 5], ["主作業担当者", 6.5], ["特記事項", 14]];
+function eqCols() { return EQ_SHOW.map(([k, w]) => ["eq:" + k, k, k === "対応人槽数" || k === "実容量（㎥）" ? "n" : "t", w, true]); }
+function eqValue(r, k) {
+  const it = (result.equips?.[String(r.eq ?? "")] || []).find((x) => x[0] === k.slice(3));
+  return it ? it[1] : "";
+}
 const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
 function listRows() {
   return result.rows.filter((r) => !r._deleted && (view.kind === "all" || r.kind === view.kind)
@@ -309,24 +317,31 @@ function listRows() {
 function renderList() {
   document.querySelectorAll("#kindTabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === view.kind));
   document.querySelectorAll("#filterTabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === view.filter));
+  document.querySelectorAll("#detailTabs button").forEach((b) => b.classList.toggle("on", (b.dataset.v === "all") === !!view.detail));
   const rows = listRows(), body = $("#listBody");
   $("#listCount").textContent = `${rows.length}件`;
   body.replaceChildren(el("p", "muted", condText(result)));
   if (!result.invoices_ok) body.appendChild(el("p", "warn", "COCONA の入金管理を開けなかったため、請求額・入金額は空欄です（アカウントの権限を確認してください）"));
   if (!rows.length) { body.appendChild(el("p", "ledger-empty", "該当するデータはありません")); return; }
-  COLS = ALL_COLS.filter((c) => view.detail || !c[4]);
-  $("#detailBtn").textContent = view.detail ? "請求の詳細を隠す" : "請求の詳細を表示";
+  if (view.detail) {  // 設備マスタの列は金額の列（清掃・点検〜）の左に入れる
+    const i = ALL_COLS.findIndex((c) => c[0] === "main");
+    COLS = [...ALL_COLS.slice(0, i), ...eqCols(), ...ALL_COLS.slice(i)];
+  } else COLS = ALL_COLS.filter((c) => !c[4]);
   const t = el("table", "ledger" + (view.edit ? " editing" : "")), cg = el("colgroup");
   COLS.forEach((c) => { const col = el("col"); col.style.width = c[3] + "em"; cg.appendChild(col); });
   t.appendChild(cg); t.style.width = COLS.reduce((a, c) => a + c[3], 0) + "em";
   const hr = t.insertRow();
   // 見出し・値の ​（ゼロ幅スペース）の位置でだけ折り返す（keep：文字の途中で折り返さない）
-  COLS.forEach((c) => hr.appendChild(el("th", (view.edit && EDITABLE.includes(c[0]) ? "ed" : "") + (c[1].includes("​") ? " keep" : ""), c[1])));
+  COLS.forEach((c) => hr.appendChild(el("th", (view.edit && EDITABLE.includes(c[0]) ? "ed" : "") + (c[1].includes("​") ? " keep" : "") + (c[0].startsWith("eq:") ? " eq" : ""), c[1])));
   rows.forEach((r) => {
     const tr = t.insertRow();
     COLS.forEach(([k, , f]) => {
-      const v = r[k], td = tr.insertCell();
+      const v = k.startsWith("eq:") ? eqValue(r, k) : r[k], td = tr.insertCell();
       if (k === "_edit") { td.className = "c pen-cell"; td.appendChild(penButton(r)); return; }
+      if (k === "eq:設備No" && v) {  // 設備No：押すと設備マスタの全項目を出す
+        td.className = "c"; const btn = el("button", "eq-link", v); btn.type = "button"; btn.title = "設備マスタの全項目を見る";
+        btn.onclick = () => showEquip(r); td.appendChild(btn); return;
+      }
       td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "") + (k === "keiyaku" ? " keep" : "");
       if (view.edit && EDITABLE.includes(k)) { editCell(td, r, k, f, tr); return; }
       if (view.edit && k === "uriage") td.classList.add("uriage-calc");
@@ -358,7 +373,95 @@ function updateTotals(rows = listRows()) {
 // 売上額は金額の合計、未収額は請求額－入金額で自動計算
 const EDITABLE = ["date", "tantou", "persons", "volume", "main", "touyaku", "plate", "sonota", "genkin", "nyukin", "nyukin_date", "bikou"];
 const PARTS = ["main", "touyaku", "plate", "sonota"];
-function fixedCount() { return result.rows.reduce((n, r) => n + (r._orig && !r._deleted ? EDITABLE.filter((k) => k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")).length : 0), 0); }
+// ── 金額（清掃・点検／投薬／プレート／その他）は数字を直接入れず、品目（単価）・数量を選んで決める ──
+// 金額＝品目の単価×数量（課税は×1.1・1円未満切捨て）の合計。品目の振り分けは作業日報（fetch_works.to_row）と同じ
+const PLATE_ITEMS = ["殺虫プレート料", "プレート"];
+function partOf(name, kind) {
+  if (["清掃料", "点検料", "グリストラップ"].includes(name) && kind !== "その他") return "main";
+  if (name === "投薬料") return "touyaku";
+  if (PLATE_ITEMS.includes(name)) return "plate";
+  return "sonota";
+}
+function priceList(r) { return result.price_lists?.[r.pl] || []; }
+// 品目の単価：設備種別が同じものを優先（無ければ同じ品目名の最初のもの）
+function priceOf(r, name) { const c = priceList(r).filter((p) => p.itemName === name); return c.find((p) => p.equipmentTypeId === r.eq_type) || c[0] || null; }
+function lineYen(p, qty) { return p ? Math.floor(Number((p.unitPrice * qty * (p.isTaxable ? 1.1 : 1)).toFixed(6))) : 0; }
+function partLines(r, part, items = r.items) { return (items || []).filter((it) => partOf(it.name, r.kind) === part); }
+function partAmount(r, part, items = r.items) {
+  const ls = partLines(r, part, items).filter((it) => priceOf(r, it.name));
+  return ls.length ? ls.reduce((s, it) => s + lineYen(priceOf(r, it.name), it.qty), 0) : "";
+}
+const linesKey = (ls) => JSON.stringify(ls.map((it) => [it.name, Number(it.qty)]));
+// 金額の欄が直されたか：金額か、その欄の品目・数量が変わったか。
+// cur を省くと行 r を元の値（r._orig）と比べ、cur（編集中の下書き）を渡すと行 r と比べる
+function partChanged(r, k, cur = r) {
+  const self = cur === r, o = self ? r._orig : r;
+  if (!o) return false;
+  const amt = self && !(k in o) ? r[k] : o[k], items = self && !("items" in o) ? r.items : o.items;
+  return String(amt ?? "") !== String(cur[k] ?? "") || linesKey(partLines(r, k, items)) !== linesKey(partLines(r, k, cur.items));
+}
+function fixedCount() {
+  return result.rows.reduce((n, r) => n + (r._orig && !r._deleted ? EDITABLE.filter((k) => PARTS.includes(k) ? partChanged(r, k)
+    : k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")).length : 0), 0);
+}
+// 品目・数量の選択画面。r（行または編集中の下書き）の part の品目を出し、OK で onOk(品目の一覧すべて) を呼ぶ
+function openItems(r, part, onOk) {
+  if (!priceList(r).length) return note("品目と単価のデータがありません。もう一度検索してから直してください");
+  const d = $("#itemDlg"), body = $("#itemBody");
+  let lines = partLines(r, part).map((it) => ({ ...it }));
+  // この欄で選べる品目（同じ品目名は1つ・設備種別が同じ単価を出す）
+  const names = [...new Set(priceList(r).map((p) => p.itemName))].filter((n) => partOf(n, r.kind) === part);
+  const yen = (n) => Number(n).toLocaleString("ja-JP");
+  function draw() {
+    body.replaceChildren();
+    const t = el("table", "item-table"), hr = t.insertRow();
+    ["品目", "数量", "単位", "単価（税抜）", "金額（税込）", ""].forEach((h) => hr.appendChild(el("th", "", h)));
+    lines.forEach((it, i) => {
+      const tr = t.insertRow(), p = priceOf(r, it.name);
+      const sel = el("select");
+      if (!names.includes(it.name)) sel.appendChild(new Option(it.name, it.name));
+      names.forEach((n) => { const q = priceOf(r, n); sel.appendChild(new Option(`${n}（${yen(q.unitPrice)}円/${q.unit}）`, n)); });
+      sel.value = it.name;
+      sel.onchange = () => { it.name = sel.value; it.unit = priceOf(r, it.name)?.unit || it.unit; draw(); };
+      const qty = el("input"); qty.type = "text"; qty.inputMode = "decimal"; qty.value = it.qty; qty.className = "num";
+      qty.onchange = () => {
+        const x = Number(String(qty.value).replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[,\s]/g, ""));
+        if (!Number.isFinite(x) || x <= 0) { note("数量は0より大きい数字を入力してください"); qty.value = it.qty; return; }
+        if (p && !p.isQuantityDecimalAllowed && !Number.isInteger(x)) { note(`${it.name}の数量は整数で入力してください`); qty.value = it.qty; return; }
+        it.qty = x; draw();
+      };
+      const del = el("button", "small danger", "削除"); del.type = "button"; del.onclick = () => { lines.splice(i, 1); draw(); };
+      [sel, qty].forEach((x) => { const c = tr.insertCell(); c.appendChild(x); });
+      tr.insertCell().textContent = p?.unit || it.unit || "";
+      const c3 = tr.insertCell(); c3.className = "num"; c3.textContent = p ? yen(p.unitPrice) : "単価不明";
+      const c4 = tr.insertCell(); c4.className = "num"; c4.textContent = p ? yen(lineYen(p, it.qty)) : "－";
+      tr.insertCell().appendChild(del);
+    });
+    if (!lines.length) { const tr = t.insertRow(), c = tr.insertCell(); c.colSpan = 6; c.className = "muted"; c.textContent = "品目がありません（金額は空欄になります）"; }
+    body.appendChild(t);
+    const add = el("button", "small", "＋ 品目を追加"); add.type = "button"; add.disabled = !names.length;
+    add.onclick = () => { const n = names[0], q = priceOf(r, n); lines.push({ name: n, qty: 1, unit: q?.unit || "", free: "" }); draw(); };
+    body.appendChild(add);
+    const total = partAmount(r, part, lines);
+    $("#itemTotal").textContent = `合計（税込）：${total === "" ? "－" : yen(total) + "円"}`;
+  }
+  $("#itemTitle").textContent = `${colName(part)}の品目・数量　${r.work_no || ""}　${r.name || ""}`;
+  draw();
+  $("#itemCancel").onclick = () => d.close();
+  $("#itemOk").onclick = () => {
+    d.close();
+    // この欄の品目だけ入れ替える（ほかの欄の品目はそのまま）
+    const rest = (r.items || []).filter((it) => partOf(it.name, r.kind) !== part);
+    onOk([...rest, ...lines]);
+  };
+  d.showModal();
+}
+// 金額の欄の表示（押すと品目・数量の選択画面を開く）
+function amountButton(r, k, onChange) {
+  const b = el("button", "amount-pick", cellText(k, "n", r[k]) || "－"); b.type = "button"; b.title = "品目・数量を選ぶ";
+  b.onclick = () => openItems(r, k, (items) => onChange(items));
+  return b;
+}
 function deletedCount() { return result.rows.filter((r) => r._deleted).length; }
 function changedCount() { return fixedCount() + deletedCount(); }
 function updateEditNote() {
@@ -369,6 +472,21 @@ function updateEditNote() {
 }
 function editCell(td, r, k, f, tr) {
   td.classList.add("ed");
+  if (PARTS.includes(k)) {  // 金額：品目・数量の選択画面から決める
+    td.classList.toggle("changed", partChanged(r, k));
+    td.appendChild(amountButton(r, k, (items) => {
+      r._orig = r._orig || {};
+      if (!("items" in r._orig)) r._orig.items = (r.items || []).map((it) => ({ ...it }));
+      PARTS.forEach((p) => { if (!(p in r._orig)) r._orig[p] = r[p]; });
+      if (!("uriage" in r._orig)) r._orig.uriage = r.uriage;
+      r.items = items;
+      PARTS.forEach((p) => { r[p] = partAmount(r, p); });
+      const any = PARTS.some((p) => r[p] !== "");
+      r.uriage = any ? PARTS.reduce((s, p) => s + (Number(r[p]) || 0), 0) : "";
+      refreshList();
+    }));
+    return;
+  }
   const inp = el(k === "tantou" ? "select" : "input");
   if (k === "tantou") {  // 担当：COCONA に登録されている作業員から選ぶ（表には名字を入れる）
     const sur = (n) => n.trim().split(/[\s　]+/)[0];
@@ -425,6 +543,27 @@ const colName = (k) => (ALL_COLS.find((c) => c[0] === k) || [k, k])[1].replace(/
 
 // ── 1行の編集ダイアログ：一覧の「編集」列の鉛筆から開き、1行の全項目を見ながら直す ──
 // 保存・削除はこの画面の中だけ（COCONA への送信はまだ）。キャンセルは何も変えずに閉じる
+// 設備マスタの全項目：設備／定期作業／作業別請求先設定 のブロックに分けて、項目名と値を並べる
+function showEquip(r) {
+  const items = result.equips?.[String(r.eq ?? "")] || [], body = $("#eqBody"), blocks = [];
+  for (const [k, v] of items) {
+    const m = /^(定期作業|作業別請求先設定)・(.+)$/.exec(k), sec = m ? m[1] : "設備", label = m ? m[2] : k;
+    let b = blocks.find((x) => x.sec === sec);
+    if (!b) blocks.push(b = { sec, rows: [] });
+    b.rows.push([label.replace(/・/g, " "), v]);
+  }
+  body.replaceChildren();
+  for (const b of blocks) {
+    body.appendChild(el("h3", "eq-sec", b.sec));
+    const t = el("table", "eq-table");
+    b.rows.forEach(([k, v]) => { const tr = t.insertRow(); tr.appendChild(el("th", "", k)); tr.appendChild(el("td", "", v)); });
+    body.appendChild(t);
+  }
+  if (!blocks.length) body.appendChild(el("p", "muted", "設備マスタを読み込めていません"));
+  $("#eqTitle").textContent = `設備マスタ　${eqValue(r, "eq:設備No")}　${r.name || ""}`;
+  $("#eqDlg").showModal();
+}
+$("#eqClose").onclick = () => $("#eqDlg").close();
 function penButton(r) {
   const b = el("button", "pen"); b.type = "button"; b.title = "この行を編集"; b.setAttribute("aria-label", "この行を編集");
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
@@ -440,11 +579,11 @@ const ROW_BLOCKS = [
   ["請求・入金", ["keiyaku", "inv_no", "seikyusaki_no", "inv_status", "seikyu", "nyukin", "nyukin_date", "nyukin_tantou", "nyukin_status", "mishu", "maeuke"]],
 ];
 function openRow(r) {
-  const d = $("#rowDlg"), body = $("#rowBody"), draft = { ...r }, inputs = {};
+  const d = $("#rowDlg"), body = $("#rowBody"), draft = { ...r, items: (r.items || []).map((it) => ({ ...it })) }, inputs = {};
   $("#rowTitle").textContent = `${r.work_no || ""}　${r.name || ""}`;
   body.replaceChildren();
   const show = (k) => { const c = ALL_COLS.find((x) => x[0] === k); return cellText(k, c[2], draft[k]); };
-  const calc = {};  // 自動計算の項目（売上額・未収額）の表示欄
+  const calc = {}, partBox = {};  // 自動計算の項目（売上額・未収額）の表示欄・金額の欄
   // 項目は左から「基本」「作業・金額」「請求・入金」のブロックに縦に並べ、備考だけ下に横いっぱいで置く
   const blockOf = {};
   ROW_BLOCKS.forEach(([title, keys]) => {
@@ -459,6 +598,22 @@ function openRow(r) {
       const v = el("div", "rf-v" + (f === "n" ? " num" : ""), show(k) === "" ? "－" : show(k));
       if (k === "uriage" || k === "mishu") calc[k] = v;
       box.appendChild(v); place(k, box); return;
+    }
+    if (PARTS.includes(k)) {  // 金額：品目・数量の選択画面から決める
+      const redraw = () => {
+        box.querySelector(".amount-pick")?.remove();
+        box.appendChild(amountButton(draft, k, (items) => {
+          draft.items = items;
+          PARTS.forEach((p) => { draft[p] = partAmount(draft, p); });
+          const any = PARTS.some((p) => draft[p] !== "");
+          draft.uriage = any ? PARTS.reduce((s, p) => s + (Number(draft[p]) || 0), 0) : "";
+          calc.uriage.textContent = show("uriage") || "－";
+          PARTS.forEach((p) => partBox[p]?.redraw());
+        }));
+        box.classList.toggle("changed", partChanged(r, k, draft));
+      };
+      partBox[k] = { redraw };
+      redraw(); place(k, box); return;
     }
     let inp;
     if (k === "tantou") {  // 担当：COCONA に登録されている作業員から選ぶ（表には名字を入れる）
@@ -501,9 +656,11 @@ function openRow(r) {
       if (String(v ?? "") !== String(draft[k] ?? "")) { inp.onchange(); }
     }
     const keys = [...EDITABLE, "uriage", "mishu"].filter((k) => String(r[k] ?? "") !== String(draft[k] ?? ""));
-    if (keys.length) {
+    const itemsChanged = linesKey(r.items || []) !== linesKey(draft.items || []);
+    if (keys.length || itemsChanged) {
       r._orig = r._orig || {};
       keys.forEach((k) => { if (!(k in r._orig)) r._orig[k] = r[k]; r[k] = draft[k]; });
+      if (itemsChanged) { if (!("items" in r._orig)) r._orig.items = r.items; r.items = draft.items; }
       if ("tantou_id" in draft) r.tantou_id = draft.tantou_id;
     }
     d.close(); refreshList();
@@ -542,8 +699,8 @@ function openList() {
 }
 document.querySelectorAll("#kindTabs button").forEach((b) => b.onclick = () => { view.kind = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
 document.querySelectorAll("#filterTabs button").forEach((b) => b.onclick = () => { view.filter = b.dataset.v; renderList(); $("#listBody").scrollTop = 0; });
-// 請求の詳細（請求No・請求先No・請求ステータス・入金担当者・前受金）の列を出す・隠す
-$("#detailBtn").onclick = () => { view.detail = !view.detail; const y = $("#listBody").scrollTop; renderList(); $("#listBody").scrollTop = y; };
+// 概要／すべて：請求の詳細（請求No・請求先No・請求ステータス・入金担当者・前受金）と設備マスタの列を出す・隠す
+document.querySelectorAll("#detailTabs button").forEach((b) => b.onclick = () => { view.detail = b.dataset.v === "all"; const y = $("#listBody").scrollTop; renderList(); $("#listBody").scrollTop = y; });
 // 検索に戻る：直した値があれば、保存されていない（COCONA に入っていない）ことを確認してから戻る
 $("#listClose").onclick = async () => {
   if (result && changedCount() && !(await ask("データは保存されていません" + String.fromCharCode(10) + "検索に戻りますか？", "検索に戻る"))) return;
