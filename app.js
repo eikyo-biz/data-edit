@@ -310,6 +310,10 @@ function eqValue(r, k) {
   const it = (result.equips?.[String(r.eq ?? "")] || []).find((x) => x[0] === k.slice(3));
   return it ? it[1] : "";
 }
+// 列の区分（見出しの色）：基本＝水色、作業関連＝薄緑、請求関連＝薄黄。編集画面では直せる列の色を濃くする
+const BILL_COLS = ["genkin", "inv_no", "seikyusaki_no", "inv_status", "keiyaku", "seikyu", "nyukin", "nyukin_date", "nyukin_tantou", "nyukin_status", "mishu", "maeuke"];
+const BASIC_COLS = ["_edit", "date", "work_no", "kind", "area", "customer_no", "name", "address"];
+const groupOf = (k) => BASIC_COLS.includes(k) ? "g-basic" : BILL_COLS.includes(k) ? "g-bill" : "g-work";
 const SUMS = ["main", "touyaku", "plate", "sonota", "uriage", "genkin", "seikyu", "nyukin", "mishu"];
 function listRows() {
   return result.rows.filter((r) => !r._deleted && (view.kind === "all" || r.kind === view.kind)
@@ -333,7 +337,7 @@ function renderList() {
   t.appendChild(cg); t.style.width = COLS.reduce((a, c) => a + c[3], 0) + "em";
   const hr = t.insertRow();
   // 見出し・値の ​（ゼロ幅スペース）の位置でだけ折り返す（keep：文字の途中で折り返さない）
-  COLS.forEach((c) => hr.appendChild(el("th", (view.edit && EDITABLE.includes(c[0]) ? "ed" : "") + (c[1].includes("​") ? " keep" : "") + (c[0].startsWith("eq:") ? " eq" : ""), c[1])));
+  COLS.forEach((c) => hr.appendChild(el("th", groupOf(c[0]) + (view.edit && EDITABLE.includes(c[0]) ? " ed" : "") + (c[1].includes("​") ? " keep" : ""), c[1])));
   rows.forEach((r) => {
     const tr = t.insertRow();
     COLS.forEach(([k, , f]) => {
@@ -343,7 +347,7 @@ function renderList() {
         td.className = "c"; const btn = el("button", "eq-link", v); btn.type = "button"; btn.title = "設備マスタの全項目を見る";
         btn.onclick = () => showEquip(r); td.appendChild(btn); return;
       }
-      td.className = f + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "") + (k === "keiyaku" ? " keep" : "");
+      td.className = f + " " + groupOf(k) + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "") + (k === "keiyaku" ? " keep" : "");
       if (view.edit && EDITABLE.includes(k)) { editCell(td, r, k, f, tr); return; }
       if (view.edit && k === "uriage") td.classList.add("uriage-calc");
       td.textContent = cellText(k, f, v);
@@ -504,12 +508,15 @@ function openDeposit(r, onOk) {
   d.showModal();
 }
 // 備考の画面：COCONA の作業報告の「備考」「作業内容」「その他」を別々に直す。自動の注記は表示だけ
-function bikouFields(r, onInput) {
+function bikouFields(r, onInput, orig = r) {
   const wrap = el("div", "bikou-fields");
   [["notes", "備考"], ["sagyo", "作業内容"], ["sonota_text", "その他"]].forEach(([k, label]) => {
     const row = el("label", "bikou-f"); row.appendChild(el("span", "rf-l", label));
     const t = el("textarea"); t.rows = 2; t.value = r[k] ?? ""; t.dataset.k = k;
-    t.oninput = () => { r[k] = t.value; onInput?.(); };
+    // 直した欄だけ背景を薄いピンクにする（orig＝直す前の値）
+    const mark = () => t.classList.toggle("chg", String(orig[k] ?? "") !== String(r[k] ?? ""));
+    t.oninput = () => { r[k] = t.value; mark(); onInput?.(); };
+    mark();
     row.appendChild(t); wrap.appendChild(row);
   });
   const m = autoMemo(r);
@@ -520,7 +527,7 @@ function openBikou(r, onOk) {
   if (!("notes" in r)) return note("備考の内訳のデータがありません。もう一度検索してから直してください");
   const d = $("#bikouDlg"), draft = { ...r };
   $("#bikouTitle").textContent = `備考　${r.work_no || ""}　${r.name || ""}`;
-  $("#bikouBody").replaceChildren(bikouFields(draft));
+  $("#bikouBody").replaceChildren(bikouFields(draft, null, r._orig ? { ...r, ...r._orig } : r));
   $("#bikouCancel").onclick = () => d.close();
   $("#bikouOk").onclick = () => { d.close(); onOk(Object.fromEntries(BIKOU_KEYS.map((k) => [k, draft[k]]))); };
   d.showModal();
@@ -590,7 +597,22 @@ function updateEditNote() {
   const t = [n ? `${n}か所を直しました` : "", d ? `${d}行を削除しました` : ""].filter(Boolean).join("・");
   $("#editNote").textContent = t ? `${t}（COCONA にはまだ入力されません）` : "";
   $("#editNote").classList.toggle("hidden", !view.edit && !t);
+  // リセット：編集画面のときだけ出し、直した値・削除した行が無いときは押せない
+  $("#resetBtn").classList.toggle("hidden", !view.edit);
+  $("#resetBtn").disabled = !(n + d);
 }
+// リセット：直した値（品目・入金・備考の内訳も）と削除した行を、検索したときの値にすべて戻す
+$("#resetBtn").onclick = async () => {
+  const n = fixedCount(), d = deletedCount();
+  if (!n && !d) return;
+  const t = [n ? `直した${n}か所` : "", d ? `削除した${d}行` : ""].filter(Boolean).join("と");
+  if (!(await ask(`${t}をすべて元に戻しますか？`, "元に戻す"))) return;
+  result.rows.forEach((r) => {
+    if (r._orig) { Object.assign(r, r._orig); delete r._orig; }
+    delete r._deleted;
+  });
+  refreshList();
+};
 function editCell(td, r, k, f, tr) {
   td.classList.add("ed");
   const done = (patch) => { applyChange(r, patch); refreshList(); };
@@ -736,7 +758,7 @@ function openRow(r) {
         box.classList.toggle("changed", String(r[k] ?? "") !== String(draft[k] ?? "")); place(k, box); return;
       }
       if (k === "bikou") {  // 備考：備考・作業内容・その他を別々に直す。自動の注記は表示だけ
-        if ("notes" in draft) box.appendChild(bikouFields(draft, () => { recalc(draft); box.classList.toggle("changed", BIKOU_KEYS.some((x) => String(r[x] ?? "") !== String(draft[x] ?? ""))); }));
+        if ("notes" in draft) box.appendChild(bikouFields(draft, () => { recalc(draft); box.classList.toggle("changed", BIKOU_KEYS.some((x) => String(r[x] ?? "") !== String(draft[x] ?? ""))); }, r));
         else box.appendChild(el("div", "rf-v", (draft.bikou || "－") + "（直すにはもう一度検索してください）"));
         box.classList.toggle("changed", BIKOU_KEYS.some((x) => String(r[x] ?? "") !== String(draft[x] ?? "")));
         place(k, box); return;

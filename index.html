@@ -101,7 +101,7 @@
   .ledger td.pen-cell { padding: 2px; }
   .ledger button.pen { padding: 3px 6px; border: 1px solid #7f9db9; border-radius: 6px; background: #fff; color: #0b63c5; line-height: 0; cursor: pointer; }
   .ledger button.pen:hover { background: #ddebf7; }
-  .ledger td.changed { background: #ffd9a8 !important; }  /* 直した値 */
+  .ledger:not(.editing) td.changed { background: #ffe1ea !important; }  /* 直した値（薄いピンク） */
   .row-dlg { width: min(940px, calc(100vw - 240px)); max-width: none; max-height: calc(100vh - 16px); }
   .row-body { max-height: calc(100vh - 130px); overflow: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 32px; padding: 20px 28px; align-items: start; }
   .row-body .rf-block { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -111,9 +111,16 @@
   .row-body .rf.wide { grid-column: 1 / span 2; grid-row: 2; margin-top: 6px; grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
   .row-body .rf.wide .rf-l { padding-top: 4px; }
   .row-body textarea { resize: vertical; }
-  .row-body .rf.changed { background: #ffd9a8; color: #000; }
+  /* 1件編集：直した欄は入力欄の背景を薄いピンクに（表示だけの欄は値の背景） */
+  .row-body .rf.changed input, .row-body .rf.changed select, .row-body .rf.changed button.amount-pick,
+  .row-body .rf.changed .rf-v { background: #ffe1ea; color: #000; border-color: #e0809a; }
+  .row-body .rf.changed .rf-v { border-radius: 4px; padding-left: 6px; }
+  /* 1件編集のブロックの見出し：基本＝水色・作業＝緑・請求＝黄の線 */
+  .row-body .rf-block:nth-child(1) .rf-bh { border-bottom-color: #5b9bd5; }
+  .row-body .rf-block:nth-child(2) .rf-bh { border-bottom-color: #70ad47; }
+  .row-body .rf-block:nth-child(3) .rf-bh { border-bottom-color: #e0b000; }
   .row-body .rf-l { font-size: .8rem; color: var(--sub); }
-  .row-body .rf.changed .rf-l { color: #7a3d00; }
+  .row-body .rf.changed .rf-l { color: #b0305a; font-weight: 700; }
   .row-body .rf-v { padding: 3px 2px; min-height: 1.3em; overflow-wrap: anywhere; }
   .row-body .num { text-align: right; }
   .row-body input, .row-body select, .row-body textarea { width: 100%; box-sizing: border-box; padding: 3px 8px; font: inherit; border: 1px solid #b8a35a; border-radius: 6px; background: var(--bg); color: var(--ink); }
@@ -135,30 +142,37 @@
   .ledger { max-width: none; table-layout: fixed; }
   .ledger td.t { white-space: pre-wrap; overflow-wrap: anywhere; }
   .ledger th { white-space: normal; }
-  .ledger th.eq { background: #e2efda; color: #375623; }  /* 設備マスタの列 */
+  /* 列の区分：基本＝水色（既定）・作業関連＝薄緑・請求関連＝薄黄 */
+  .ledger th.g-work { background: #e2efda; color: #375623; }
+  .ledger th.g-bill { background: #fff2cc; color: #7f6000; }
   .ledger td { overflow-wrap: anywhere; }
   .ledger tr:nth-child(even) td { background: #f7f9fc; }
   .ledger tr.total td { background: #d9d9d9; font-weight: 700; border-top: 2px solid #0070c0; }
   .ledger-empty { text-align: center; padding: 24px; }
-  /* データ編集：直せる欄だけ入力枠にする（見出しは黄色）。直せない欄は灰色の字。直した欄はオレンジ */
+  /* データ編集：直せる欄だけ入力枠にする（見出しは区分の色を濃く）。直せない欄は灰色の字。直した欄は入力欄を薄いピンク */
   .ledger.editing td { color: #667085; }
-  .ledger.editing th.ed { background: #fff4c2; color: #7a5b00; }
-  .ledger.editing td.ed { background: #fffbe6 !important; padding: 2px; color: #000; }
+  .ledger.editing th.ed.g-basic { background: #b4d3ef; color: #0b3f70; }
+  .ledger.editing th.ed.g-work { background: #b5d9a0; color: #23451a; }
+  .ledger.editing th.ed.g-bill { background: #ffdf7e; color: #5c4400; }
+  .ledger.editing td.ed { padding: 2px; color: #000; }
+  .ledger.editing td.ed.g-basic { background: #e6f0fa !important; }
+  .ledger.editing td.ed.g-work { background: #eaf4e2 !important; }
+  .ledger.editing td.ed.g-bill { background: #fff6d6 !important; }
   .ledger.editing td.ed input { width: 100%; box-sizing: border-box; border: 1px solid #b8a35a; border-radius: 4px; padding: 5px 6px;
     font: inherit; background: #fff; color: #000; min-width: 0; }
   .ledger.editing td.n input { text-align: right; }
   .ledger.editing td.c input[type=text] { text-align: center; }
   .ledger.editing td.ed select { width: 100%; min-width: 0; border: 1px solid #b8a35a; border-radius: 4px; padding: 5px 4px; font: inherit; background: #fff; color: #000; }
-  .ledger.editing td.changed select { border-color: #e07b00; font-weight: 700; }
+  .ledger.editing td.changed:not(.ed) { background: #ffe1ea !important; color: #000; }  /* 自動で変わった値（現金入金・売上額・未収額） */
+  .ledger.editing td.changed select { border-color: #e0809a; background: #ffe1ea; font-weight: 700; }
   .ledger.editing td.ed input:focus { outline: 2px solid #0b63c5; border-color: #0b63c5; }
-  .ledger.editing td.changed { background: #ffd9a8 !important; }
-  .ledger.editing td.changed input { border-color: #e07b00; font-weight: 700; }
+  .ledger.editing td.changed input { border-color: #e0809a; background: #ffe1ea; font-weight: 700; }
   .ledger.editing td.uriage-calc { color: #000; font-weight: 700; }
   /* 金額：押すと品目・数量の選択画面を開く欄と、その画面 */
   button.amount-pick { width: 100%; padding: 4px 6px; border: 1px solid #b8a35a; border-radius: 4px; background: #fff; color: #000; font: inherit; text-align: right; cursor: pointer; }
   button.amount-pick::before { content: "▾ "; color: #7a5b00; float: left; }
   button.amount-pick:hover { background: #fff4c2; }
-  .ledger.editing td.changed button.amount-pick { border-color: #e07b00; font-weight: 700; }
+  .ledger.editing td.changed button.amount-pick { border-color: #e0809a; background: #ffe1ea; font-weight: 700; }
   .item-dlg { width: min(760px, calc(100vw - 32px)); }
   .item-body { max-height: calc(100vh - 200px); overflow: auto; }
   .item-table { width: 100%; border-collapse: collapse; font-size: .92rem; margin-bottom: 10px; }
@@ -180,6 +194,7 @@
   .bikou-fields { display: flex; flex-direction: column; gap: 6px; width: 100%; }
   .bikou-f { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; align-items: start; margin: 0; }
   .bikou-f textarea { width: 100%; box-sizing: border-box; padding: 4px 8px; font: inherit; resize: vertical; }
+  .bikou-f textarea.chg { background: #ffe1ea; color: #000; border-color: #e0809a; }  /* 直した欄 */
   .bikou-auto { margin: 2px 0 0; font-size: .8rem; }
   /* 設備マスタ：一覧の設備No（押すと全項目）と全項目の画面 */
   .ledger button.eq-link { padding: 2px 6px; border: 1px solid #7f9db9; border-radius: 6px; background: #fff; color: #0b63c5; font-size: .85rem; text-decoration: underline; cursor: pointer; }
@@ -196,7 +211,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/08-j</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/08-l</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -249,6 +264,7 @@
     <div class="tabs" id="detailTabs"><button data-v="summary" class="on">概要</button><button data-v="all">すべて</button></div>
     <span class="muted" id="listCount"></span>
     <button id="editBtn" class="green">データ編集</button>
+    <button id="resetBtn" class="danger hidden" title="直した値と削除した行をすべて元に戻す">リセット</button>
     <span class="edit-note hidden" id="editNote"></span>
   </div>
   <div class="view-body" id="listBody"></div>
@@ -337,6 +353,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1208-j"></script>
+<script src="app.js?v=1208-l"></script>
 </body>
 </html>
