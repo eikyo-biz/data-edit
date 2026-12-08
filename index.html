@@ -168,6 +168,19 @@
   .item-table select { width: 100%; padding: 5px; font: inherit; }
   .item-table input { width: 6em; padding: 5px; font: inherit; text-align: right; }
   .item-total { margin-right: auto; font-weight: 700; }
+  button.amount-pick.c { text-align: center; }
+  button.amount-pick.t { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dep-dlg { width: min(480px, calc(100vw - 32px)); }
+  .dep-body { display: grid; grid-template-columns: 11em 1fr; gap: 8px 12px; align-items: center; }
+  .dep-body label { margin: 0; }
+  .dep-body input, .dep-body select { width: 100%; padding: 8px; font: inherit; }
+  .dep-body input.num { text-align: right; }
+  .dep-body .dep-done { grid-column: 1 / span 2; display: flex; align-items: center; gap: 8px; color: var(--ink); }
+  .dep-body .dep-done input { width: auto; }
+  .bikou-fields { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  .bikou-f { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; align-items: start; margin: 0; }
+  .bikou-f textarea { width: 100%; box-sizing: border-box; padding: 4px 8px; font: inherit; resize: vertical; }
+  .bikou-auto { margin: 2px 0 0; font-size: .8rem; }
   /* 設備マスタ：一覧の設備No（押すと全項目）と全項目の画面 */
   .ledger button.eq-link { padding: 2px 6px; border: 1px solid #7f9db9; border-radius: 6px; background: #fff; color: #0b63c5; font-size: .85rem; text-decoration: underline; cursor: pointer; }
   .ledger button.eq-link:hover { background: #e2efda; }
@@ -183,7 +196,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/08-i</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/08-j</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -281,6 +294,26 @@
   <div class="dlg-body item-body" id="itemBody"></div>
   <div class="dlg-foot"><span id="itemTotal" class="item-total"></span><button id="itemCancel">キャンセル</button><button id="itemOk" class="primary">OK</button></div>
 </dialog>
+<!-- 入金：入金額・入金日の欄を押すと開く（COCONA の入金入力と同じ項目） -->
+<dialog id="depDlg" class="dep-dlg">
+  <div class="dlg-head"><h2 id="depTitle">入金</h2></div>
+  <div class="dlg-body dep-body">
+    <label for="depDate">入金日</label><input type="date" id="depDate">
+    <label for="depAmount">入金額（円）</label><input type="text" id="depAmount" inputmode="decimal" autocomplete="off" class="num">
+    <label for="depPay">支払種別</label><select id="depPay"></select>
+    <label for="depBank">振込口座</label><select id="depBank"></select>
+    <label for="depUser">入金担当者</label><select id="depUser"></select>
+    <label for="depFee">自社負担振込手数料（円）</label><input type="text" id="depFee" inputmode="decimal" autocomplete="off" class="num">
+    <label class="dep-done"><input type="checkbox" id="depDone"> 入金完了にする</label>
+  </div>
+  <div class="dlg-foot"><button id="depClear" class="danger" style="margin-right:auto">入金を消す</button><button id="depCancel">キャンセル</button><button id="depOk" class="primary">OK</button></div>
+</dialog>
+<!-- 備考：一覧の備考の欄を押すと開く（備考・作業内容・その他を別々に直す） -->
+<dialog id="bikouDlg" class="item-dlg">
+  <div class="dlg-head"><h2 id="bikouTitle">備考</h2></div>
+  <div class="dlg-body" id="bikouBody"></div>
+  <div class="dlg-foot"><button id="bikouCancel">キャンセル</button><button id="bikouOk" class="primary">OK</button></div>
+</dialog>
 <!-- 設備マスタの全項目：一覧の設備No から開く -->
 <dialog id="eqDlg" class="eq-dlg">
   <div class="dlg-head"><h2 id="eqTitle">設備マスタ</h2></div>
@@ -304,6 +337,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1208-i"></script>
+<script src="app.js?v=1208-j"></script>
 </body>
 </html>
