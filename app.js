@@ -595,7 +595,7 @@ function changedCount() { return fixedCount() + deletedCount(); }
 function updateEditNote() {
   const n = fixedCount(), d = deletedCount();
   const t = [n ? `${n}か所を直しました` : "", d ? `${d}行を削除しました` : ""].filter(Boolean).join("・");
-  $("#editNote").textContent = t ? `${t}（COCONA にはまだ入力されません）` : "";
+  $("#editNote").textContent = t ? `${t}（「データ保存」で COCONA に保存します）` : "";
   $("#editNote").classList.toggle("hidden", !view.edit && !t);
   // リセット：編集画面のときだけ出し、直した値・削除した行が無いときは押せない
   $("#resetBtn").classList.toggle("hidden", !view.edit);
@@ -825,11 +825,51 @@ function setEdit(on) {
 $("#editBtn").onclick = async () => {
   if (!view.edit) return setEdit(true);
   if (changedCount()) {
-    if (!(await ask("この内容でCOCONAにデータ送信しますか？", "データ送信"))) return;
-    await note("COCONA へのデータ送信はまだ作っていません。" + String.fromCharCode(10) + "直した値はこの画面の中にだけ残ります。");
+    const changes = saveChanges(), nd = deletedCount();
+    if (!changes.length) {
+      await note("COCONA に送る値がありません（行の削除は COCONA には送りません）。");
+      return setEdit(false);
+    }
+    const msg = `${changes.length}件の作業の直した値をCOCONAに保存しますか？` + (nd ? `
+（削除した${nd}行は COCONA では消しません）` : "");
+    if (!(await ask(msg, "COCONAに保存"))) return;
+    let res;
+    try {
+      res = await runJob({ mode: "save", changes }, "COCONA に保存しています…", 900);
+    } catch (e) { return note("COCONA への保存に失敗しました：" + (e.message || e)); }
+    const byNo = Object.fromEntries((res.data?.results || []).map((x) => [x.work_no, x]));
+    const ng = [];
+    result.rows.forEach((r) => {
+      const x = byNo[r.work_no];
+      if (!x) return;
+      const bad = [x.work_ok === false ? "作業報告：" + (x.work_error || "失敗") : "", x.deposit_ok === false ? "入金：" + (x.deposit_error || "失敗") : ""].filter(Boolean);
+      if (bad.length) ng.push(`${r.work_no} ${r.name || ""}　${bad.join("／")}`);
+      else delete r._orig;  // 保存できた行は、今の値が COCONA の値になる
+    });
+    refreshList();
+    if (ng.length) return note(`保存できなかった作業があります（直した値は残しています）：
+` + ng.join(String.fromCharCode(10)));
+    await note(`${changes.length}件の作業を COCONA に保存しました。`);
   }
   setEdit(false);
 };
+// COCONA に送る内容：直した行ごとに、直した項目だけ（行の削除は送らない）
+function saveChanges() {
+  const out = [];
+  result.rows.forEach((r) => {
+    if (!r._orig || r._deleted || !r.work_id) return;
+    const set = {};
+    if (diffOrig(r, "date")) set.date = slashDate(r.date);
+    if (diffOrig(r, "tantou") || diffOrig(r, "tantou_id")) set.tantou_id = String(r.tantou_id || "");
+    if (diffOrig(r, "volume")) set.volume = r.volume;
+    BIKOU_KEYS.forEach((k) => { if (diffOrig(r, k)) set[k] = r[k] ?? ""; });
+    if ("items" in r._orig && linesKey(r._orig.items || []) !== linesKey(r.items || []))
+      set.items = (r.items || []).map((it) => ({ name: it.name, qty: Number(it.qty), free: it.free ?? null }));
+    if (DEP_KEYS.some((k) => diffOrig(r, k))) set.deposit = Object.fromEntries(DEP_KEYS.map((k) => [k, r[k] ?? ""]));
+    if (Object.keys(set).length) out.push({ work_id: r.work_id, work_no: r.work_no, eq_type: r.eq_type ?? null, set });
+  });
+  return out;
+}
 function openList() {
   $("#listTitle").textContent = `検索結果（${result.rows.filter((r) => !r._deleted).length}件）`;
   $("#editBtn").textContent = view.edit ? "データ保存" : "データ編集"; updateEditNote();
