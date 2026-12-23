@@ -348,7 +348,7 @@ function renderList() {
         btn.onclick = () => showEquip(r); td.appendChild(btn); return;
       }
       td.className = f + " " + groupOf(k) + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "") + (k === "keiyaku" ? " keep" : "");
-      if (view.edit && EDITABLE.includes(k)) { editCell(td, r, k, f, tr); return; }
+      if (view.edit && canEdit(r, k)) { editCell(td, r, k, f, tr); return; }
       if (view.edit && k === "uriage") td.classList.add("uriage-calc");
       td.textContent = cellText(k, f, v);
       if (r._orig && k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")) td.classList.add("changed");
@@ -380,6 +380,10 @@ function updateTotals(rows = listRows()) {
 const PARTS = ["main", "touyaku", "plate", "sonota"];
 const DIRECT = ["date", "tantou", "volume"];
 const EDITABLE = [...DIRECT, ...PARTS, "nyukin", "nyukin_date", "bikou"];
+// 点検の作業報告には、処理量・作業内容・その他の欄が COCONA に無いので入力できないようにする
+const NO_TENKEN = ["volume", "sagyo", "sonota_text"];
+const noField = (r, k) => r.kind === "点検" && NO_TENKEN.includes(k);
+const canEdit = (r, k) => EDITABLE.includes(k) && !noField(r, k);
 const DEP_KEYS = ["nyukin", "nyukin_date", "pay_type", "pay_bank", "nyukin_tantou", "nyukin_tantou_id", "fee", "dep_done"];
 const BIKOU_KEYS = ["notes", "sagyo", "sonota_text"];
 const TRACK = ["date", "tantou", "tantou_id", "volume", ...PARTS, "uriage", "genkin", "mishu", "bikou", ...DEP_KEYS, ...BIKOU_KEYS];
@@ -515,6 +519,7 @@ function bikouFields(r, onInput, orig = r) {
   [["notes", "備考"], ["sagyo", "作業内容"], ["sonota_text", "その他"]].forEach(([k, label]) => {
     const row = el("label", "bikou-f"); row.appendChild(el("span", "rf-l", label));
     const t = el("textarea"); t.rows = 2; t.value = r[k] ?? ""; t.dataset.k = k;
+    if (noField(r, k)) { t.disabled = true; t.placeholder = "点検にはこの欄がありません"; }
     // 直した欄だけ背景を薄いピンクにする（orig＝直す前の値）
     const mark = () => t.classList.toggle("chg", String(orig[k] ?? "") !== String(r[k] ?? ""));
     t.oninput = () => { r[k] = t.value; mark(); onInput?.(); };
@@ -749,7 +754,7 @@ function openRow(r, adding = false) {
         const t = [p, b, has(draft.fee) ? `手数料${Number(draft.fee).toLocaleString("ja-JP")}円` : "", draft.dep_done === undefined ? "" : draft.dep_done ? "入金完了" : "入金完了にしない"].filter(Boolean).join("・");
         box.appendChild(el("div", "rf-v", t || "－")); place(k, box); return;
       }
-      if (!EDITABLE.includes(k)) {
+      if (!canEdit(draft, k)) {
         const v = el("div", "rf-v" + (f === "n" ? " num" : ""), show(k) === "" ? "－" : show(k));
         if (["uriage", "mishu", "genkin"].includes(k)) calc[k] = v;
         if (k === "nyukin_tantou" || k === "genkin" || k === "uriage" || k === "mishu") box.classList.toggle("changed", String(r[k] ?? "") !== String(draft[k] ?? ""));
