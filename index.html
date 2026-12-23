@@ -191,6 +191,17 @@
   .item-total { margin-right: auto; font-weight: 700; }
   button.amount-pick.c { text-align: center; }
   button.amount-pick.t { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pre-dlg { width: min(760px, calc(100vw - 32px)); }
+  .pre-dlg h3 { margin: 18px 0 10px; font-size: 1.1rem; }
+  .pre-dlg h3 button { margin-left: 12px; }
+  .pre-dlg textarea { width: 100%; padding: 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  .pre-dlg label, .pre-dlg .muted { color: var(--ink); }
+  .pre-list { overflow-x: auto; }
+  .pre-table { width: 100%; border-collapse: collapse; }
+  .pre-table th, .pre-table td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; white-space: nowrap; }
+  .pre-table td.n { text-align: right; }
+  .pre-table td.t { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 10em; }
+  .pre-table tr.on td { background: #fff4c2; color: #000; }
   .dep-dlg { width: min(480px, calc(100vw - 32px)); }
   .dep-body { display: grid; grid-template-columns: 11em 1fr; gap: 8px 12px; align-items: center; }
   .dep-body label { margin: 0; }
@@ -235,7 +246,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/23-h</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/23-i</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -396,6 +407,22 @@
   <div class="dlg-foot"><button id="depClear" class="danger" style="margin-right:auto">入金を消す</button><button id="depCancel">キャンセル</button><button id="depOk" class="primary">OK</button></div>
 </dialog>
 <!-- 備考：一覧の備考の欄を押すと開く（備考・作業内容・その他を別々に直す） -->
+<dialog id="preDlg" class="pre-dlg">
+  <div class="dlg-head"><h2 id="preTitle">前受金</h2></div>
+  <div class="dlg-body">
+    <div id="preList" class="pre-list"></div>
+    <h3><span id="preFormTitle">前受金を追加する</span><button id="preNew" class="small hidden" type="button">追加に切り替える</button></h3>
+    <div class="dep-body">
+      <label for="preDate">前受日</label><input type="date" id="preDate">
+      <label for="preAmount">前受金額（円）</label><input type="text" id="preAmount" inputmode="numeric" autocomplete="off" class="num">
+      <label for="preUser">前受担当者</label><select id="preUser"></select>
+      <label for="preNotes">備考</label><textarea id="preNotes" rows="3"></textarea>
+    </div>
+    <p class="muted">前受金は請求先ごとに登録されます。「COCONAに保存」を押すとすぐに COCONA に入ります（「データ保存」を待ちません）。</p>
+  </div>
+  <div class="dlg-foot"><button id="preClose">閉じる</button><button id="preSave" class="primary">COCONAに保存</button></div>
+</dialog>
+
 <dialog id="bikouDlg" class="item-dlg">
   <div class="dlg-head"><h2 id="bikouTitle">備考</h2></div>
   <div class="dlg-body" id="bikouBody"></div>
@@ -424,6 +451,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1223-h"></script>
+<script src="app.js?v=1223-i"></script>
 </body>
 </html>
