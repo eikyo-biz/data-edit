@@ -602,6 +602,7 @@ function updateEditNote() {
   $("#editNote").classList.toggle("hidden", !view.edit && !t);
   // リセット：編集画面のときだけ出し、直した値・削除した行が無いときは押せない
   $("#resetBtn").classList.toggle("hidden", !view.edit);
+  $("#addBtn").classList.toggle("hidden", !view.edit);  // 1件追加もデータ編集の画面だけ
   $("#resetBtn").disabled = !(n + d + a);
 }
 // リセット：直した値（品目・入金・備考の内訳も）と削除した行を、検索したときの値にすべて戻す
@@ -955,6 +956,83 @@ $("#addSearch").onclick = async () => {
     return { close: true };
   }, true);
   drawAdd();
+};
+// ── 新規顧客登録：COCONA に無い顧客を、設備管理者・請求先・設備（設置場所つき）としてまとめて登録する（処理側の new_customer.py） ──
+// 登録は「登録する」を押したときにすぐ COCONA に入る。登録できたら顧客を選ぶ画面にその顧客を出し、続けて作業を追加できる
+const CUST_AREAS = [["68", "下田営業所", "下田市", "6"], ["86", "南伊豆支店", "南伊豆町", "8"], ["67", "河津支店", "河津町", "7"], ["85", "東伊豆支店", "東伊豆町", "16"],
+  ["88", "伊東", "伊東市", ""], ["69", "松崎支店", "松崎町", "9"], ["87", "西伊豆支店", "西伊豆町", "10"], ["70", "地区外", "", ""]];  // [地区ID, 地区名, 市町, 事業所ID]
+const CUST_TYPES = [["1", "合併浄化槽"], ["2", "単独浄化槽"], ["8", "大型浄化槽"], ["3", "非水洗便所"], ["5", "グリストラップ"]];
+const CUST_CYCLES = [["", "なし"], ["4", "1ヵ月に1回"], ["5", "2ヵ月に1回"], ["6", "3ヵ月に1回"], ["7", "4ヵ月に1回"], ["9", "6ヵ月に1回"], ["15", "1年に1回"], ["16", "2年に1回"], ["17", "3年に1回"]];
+const CUST_KEYS = ["name", "kana", "honor", "post1", "post2", "pref", "city", "town", "address", "building", "phone", "customer_no", "area_id", "office_id",
+  "user_id", "eq_type", "persons", "contract", "pay_type", "cycle_tenken", "cycle_seisou"];
+const cu = (k) => $("#cu_" + k);
+let custRetry = null;  // 途中で失敗した登録（設備管理者だけ登録済み）：もう一度押したとき二重に作らないために持つ
+const half = (s) => String(s ?? "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－ー―‐]/g, "-").trim();
+const custTank = () => ["1", "2", "8"].includes(cu("eq_type").value);
+function custSync() { cu("persons").disabled = !custTank(); if (!custTank()) cu("persons").value = "";
+  cu("cycle_tenken").disabled = !custTank(); if (!custTank()) cu("cycle_tenken").value = ""; }  // 非水洗便所・グリストラップは人槽と定期点検が無い
+$("#custBtn").onclick = () => {
+  const fill = (k, list, first) => cu(k).replaceChildren(...(first ? [new Option(first, "")] : []), ...list.map(([v, t]) => new Option(t, v)));
+  if (!custRetry) CUST_KEYS.forEach((k) => { if (cu(k).tagName === "INPUT") cu(k).value = ""; });
+  const keep = custRetry ? Object.fromEntries(CUST_KEYS.map((k) => [k, cu(k).value])) : null;
+  fill("honor", [["1", "様"], ["2", "御中"]]); fill("area_id", CUST_AREAS, "選んでください");
+  fill("office_id", CUST_AREAS.filter((a) => a[3]).map((a) => [a[3], a[1]]), "選んでください");
+  fill("user_id", [...$("#workerInput").options].filter((o) => o.value).map((o) => [o.value, o.textContent.trim()]), "選んでください");
+  fill("eq_type", CUST_TYPES); fill("pay_type", PAY_TYPES); fill("cycle_tenken", CUST_CYCLES); fill("cycle_seisou", CUST_CYCLES);
+  if (keep) CUST_KEYS.forEach((k) => { cu(k).value = keep[k]; });
+  else {
+    cu("pref").value = "静岡県"; cu("contract").value = today;
+    const q = $("#addName").value.trim();  // 検索に入れた文字：数字だけなら顧客番号、そのほかは名前に入れておく
+    if (/^\d+$/.test(half(q))) cu("customer_no").value = half(q); else cu("name").value = q;
+  }
+  custSync(); $("#custDlg").showModal(); $("#custBody").scrollTop = 0;
+};
+cu("eq_type").onchange = custSync;
+// 市区町村から地区を、地区から事業所を選んでおく（変えられる。伊東・地区外は事業所を自分で選ぶ）
+cu("area_id").onchange = () => { const a = CUST_AREAS.find((x) => x[0] === cu("area_id").value); cu("office_id").value = a?.[3] || ""; };
+cu("city").onchange = () => { const a = CUST_AREAS.find((x) => x[2] && cu("city").value.includes(x[2])); if (a) { cu("area_id").value = a[0]; cu("area_id").onchange(); } };
+$("#custCancel").onclick = () => $("#custDlg").close();
+function custRead() {
+  const c = Object.fromEntries(CUST_KEYS.map((k) => [k, cu(k).value.trim()]));
+  ["post1", "post2", "phone", "customer_no", "persons"].forEach((k) => { c[k] = half(c[k]); });
+  const need = [["name", "名前"], ["post1", "郵便番号"], ["post2", "郵便番号"], ["city", "市区町村"], ["area_id", "地区"], ["office_id", "事業所"], ["user_id", "主作業担当者"], ["contract", "契約日"]];
+  if (custTank()) need.push(["persons", "対応人槽数"]);
+  const miss = [...new Set(need.filter(([k]) => !c[k]).map((x) => x[1]))];
+  if (miss.length) return new Error("入力してください：" + miss.join("・"));
+  if (!/^\d{3}$/.test(c.post1) || !/^\d{4}$/.test(c.post2)) return new Error("郵便番号は3桁と4桁の数字で入力してください");
+  if (c.persons && !/^[1-9]\d*$/.test(c.persons)) return new Error("対応人槽数は数字で入力してください");
+  return c;
+}
+$("#custOk").onclick = async () => {
+  const c = custRead();
+  if (c instanceof Error) return note(c.message);
+  const text = (k) => cu(k).selectedOptions[0]?.textContent || "", nl = String.fromCharCode(10);
+  const retry = custRetry?.name === c.name ? custRetry.id : 0;
+  if (!(await ask(["この内容で COCONA に新しい顧客を登録しますか？", "", `${c.name} ${text("honor")}${c.customer_no ? "（顧客番号 " + c.customer_no + "）" : ""}`,
+    `〒${c.post1}-${c.post2} ${c.pref}${c.city}${c.town}${c.address} ${c.building}`, `${text("area_id")}・${text("eq_type")}${c.persons ? "・" + c.persons + "人槽" : ""}・担当 ${text("user_id")}`,
+    `定期点検 ${text("cycle_tenken")}・定期清掃 ${text("cycle_seisou")}・${text("pay_type")}`].join(nl), "登録する"))) return;
+  const send = async (force) => {
+    let out = null;
+    await act("新規顧客登録", async () => {
+      const r = await runJob({ mode: "new_customer", customer: c, force, landlord_id: retry }, "COCONA に顧客を登録しています…", 300);
+      if (r.res.error) throw new Error(r.res.error);
+      out = r.data; return { close: true };
+    });
+    return out;
+  };
+  let d = await send(false);
+  if (d?.dup) {
+    if (!(await ask(`同じ名前の顧客がすでにあります：${nl}${d.dup.join(nl)}${nl}${nl}別の顧客として登録しますか？`, "登録する"))) return;
+    d = await send(true);
+  }
+  if (!d) return;
+  if (!d.ok) {
+    custRetry = d.landlord_id ? { name: c.name, id: d.landlord_id } : null;
+    return note("登録できませんでした：" + (d.error || "失敗") + (d.landlord_id ? nl + "（途中まで COCONA に登録されています。もう一度「登録する」を押すと続きから登録します）" : ""));
+  }
+  custRetry = null; $("#custDlg").close();
+  $("#addName").value = c.name; addFound = d.customers ? { customers: d.customers, equips: d.equips, more: false } : null; drawAdd();
+  await note(`${c.name} を COCONA に登録しました。` + (d.warn ? nl + d.warn : "") + (d.customers?.length ? nl + "続けて作業を追加できます。" : ""));
 };
 // COCONA に送る内容（追加する行）
 function saveAdds() {

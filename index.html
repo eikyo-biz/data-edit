@@ -210,12 +210,13 @@
   .add-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
   .add-item .row { margin-top: 6px; }
   .ledger tr.new-row td, .ledger.editing tr.new-row td.ed { background: #ffe1ea !important; }
+  #cu_honor, #cu_persons { width: 8em; }
   .edit-note { color: #7a5b00; font-size: .9rem; }
 </style>
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/23-a</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/23-b</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -267,8 +268,8 @@
     <div class="tabs" id="filterTabs"><button data-v="all" class="on">すべて</button><button data-v="mishu">未収のみ</button><button data-v="nyukin">入金のみ</button></div>
     <div class="tabs" id="detailTabs"><button data-v="summary" class="on">概要</button><button data-v="all">すべて</button></div>
     <span class="muted" id="listCount"></span>
-    <button id="addBtn" class="green">1件追加</button>
     <button id="editBtn" class="green">データ編集</button>
+    <button id="addBtn" class="green hidden">1件追加</button>
     <button id="resetBtn" class="danger hidden" title="直した値と削除した行をすべて元に戻す">リセット</button>
     <span class="edit-note hidden" id="editNote"></span>
   </div>
@@ -312,10 +313,39 @@
     <div class="row" style="flex-wrap:nowrap">
       <input type="search" class="wide" id="addName" name="dedit_add" autocomplete="off" data-lpignore="true" data-form-type="other" placeholder="例：65046、高橋">
       <button id="addSearch" class="primary" style="flex:none">検索</button>
+      <button id="custBtn" class="green" style="flex:none">新規顧客登録</button>
     </div>
     <div id="addResult"></div>
   </div>
   <div class="dlg-foot"><button id="addCancel">キャンセル</button></div>
+</dialog>
+<!-- 新規顧客登録：1件追加の「新規顧客登録」から開く -->
+<dialog id="custDlg" class="item-dlg">
+  <div class="dlg-head"><h2>新規顧客登録</h2></div>
+  <div class="dlg-body item-body dep-body" id="custBody">
+    <p class="muted" style="grid-column:1 / span 2;margin:0">※は必須。名前・住所・電話は、設備管理者・請求先・設置場所に同じ内容で登録します。</p>
+    <label for="cu_name">名前 ※</label><input type="text" id="cu_name" autocomplete="off" data-form-type="other" maxlength="50">
+    <label for="cu_kana">カナ</label><input type="text" id="cu_kana" autocomplete="off" data-form-type="other" maxlength="50">
+    <label for="cu_honor">敬称 ※</label><select id="cu_honor"></select>
+    <label for="cu_customer_no">顧客番号（旧コード）</label><input type="text" id="cu_customer_no" autocomplete="off" data-form-type="other" maxlength="50" inputmode="numeric">
+    <label for="cu_post1">郵便番号 ※</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="cu_post1" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="郵便番号 上3桁"><span>－</span><input type="text" id="cu_post2" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="郵便番号 下4桁"></div>
+    <label for="cu_pref">都道府県</label><input type="text" id="cu_pref" autocomplete="off" data-form-type="other" maxlength="50">
+    <label for="cu_city">市区町村 ※</label><input type="text" id="cu_city" autocomplete="off" data-form-type="other" maxlength="50" placeholder="例：下田市">
+    <label for="cu_town">町名</label><input type="text" id="cu_town" autocomplete="off" data-form-type="other" maxlength="50">
+    <label for="cu_address">番地</label><input type="text" id="cu_address" autocomplete="off" data-form-type="other" maxlength="50">
+    <label for="cu_building">建物名等</label><input type="text" id="cu_building" autocomplete="off" data-form-type="other" maxlength="50">
+    <label for="cu_phone">電話番号</label><input type="text" id="cu_phone" autocomplete="off" data-form-type="other" maxlength="15" inputmode="tel">
+    <label for="cu_area_id">地区 ※</label><select id="cu_area_id"></select>
+    <label for="cu_office_id">事業所 ※</label><select id="cu_office_id"></select>
+    <label for="cu_user_id">主作業担当者 ※</label><select id="cu_user_id"></select>
+    <label for="cu_eq_type">設備種別 ※</label><select id="cu_eq_type"></select>
+    <label for="cu_persons">対応人槽数 ※</label><input type="text" id="cu_persons" autocomplete="off" data-form-type="other" inputmode="numeric" maxlength="5" class="num">
+    <label for="cu_contract">契約日 ※</label><input type="date" id="cu_contract">
+    <label for="cu_cycle_tenken">定期点検</label><select id="cu_cycle_tenken"></select>
+    <label for="cu_cycle_seisou">定期清掃</label><select id="cu_cycle_seisou"></select>
+    <label for="cu_pay_type">支払種別</label><select id="cu_pay_type"></select>
+  </div>
+  <div class="dlg-foot"><button id="custCancel">キャンセル</button><button id="custOk" class="primary">登録する</button></div>
 </dialog>
 <!-- 1行の編集：一覧の鉛筆から開く -->
 <dialog id="rowDlg" class="row-dlg">
@@ -373,6 +403,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1223-a"></script>
+<script src="app.js?v=1223-b"></script>
 </body>
 </html>
