@@ -211,12 +211,21 @@
   .add-item .row { margin-top: 6px; }
   .ledger tr.new-row td, .ledger.editing tr.new-row td.ed { background: #ffe1ea !important; }
   #cu_honor, #cu_persons { width: 8em; }
+  /* 検索（左半分）と新規顧客登録（右端）は別の操作なので離して置く */
+  .add-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 48px; }
+  .add-search { display: flex; gap: 10px; flex: 0 1 50%; min-width: min(300px, 100%); }
+  .add-search input { min-width: 0; }
+  /* 1件追加・新規顧客登録の項目名と説明は、大きく濃い字にする */
+  #addDlg label, #custDlg label { font-size: 1.05rem; font-weight: 600; color: var(--ink); }
+  #addDlg .muted, #custDlg .muted { font-size: 1rem; color: var(--ink); }
+  #addDlg input, #addDlg select, #custDlg input, #custDlg select { font-size: 1.05rem; border-color: var(--line-strong); }
+  .add-item b { font-size: 1.1rem; }
   .edit-note { color: #7a5b00; font-size: .9rem; }
 </style>
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/23-b</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/23-c</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -305,15 +314,17 @@
 </dialog>
 <!-- 1件追加：顧客（設備）を選ぶ -->
 <dialog id="addDlg" class="item-dlg">
-  <div class="dlg-head"><h2>1件追加　顧客を選ぶ</h2></div>
+  <div class="dlg-head"><h2>1件追加　顧客を選ぶ　または新規顧客登録</h2></div>
   <div class="dlg-body item-body">
     <label for="addKind" style="margin-top:0">種別</label>
     <select id="addKind" class="wide"><option value="清掃">清掃</option><option value="点検">点検</option><option value="その他">その他</option></select>
     <label for="addName">顧客番号または名前の一部</label>
-    <div class="row" style="flex-wrap:nowrap">
+    <div class="add-top">
+      <div class="add-search">
       <input type="search" class="wide" id="addName" name="dedit_add" autocomplete="off" data-lpignore="true" data-form-type="other" placeholder="例：65046、高橋">
       <button id="addSearch" class="primary" style="flex:none">検索</button>
-      <button id="custBtn" class="green" style="flex:none">新規顧客登録</button>
+      </div>
+      <button id="custBtn" class="green">新規顧客登録</button>
     </div>
     <div id="addResult"></div>
   </div>
@@ -345,7 +356,7 @@
     <label for="cu_cycle_seisou">定期清掃</label><select id="cu_cycle_seisou"></select>
     <label for="cu_pay_type">支払種別</label><select id="cu_pay_type"></select>
   </div>
-  <div class="dlg-foot"><button id="custCancel">キャンセル</button><button id="custOk" class="primary">登録する</button></div>
+  <div class="dlg-foot"><button id="custCancel">キャンセル</button><button id="custOk" class="primary">登録後作業を入力</button></div>
 </dialog>
 <!-- 1行の編集：一覧の鉛筆から開く -->
 <dialog id="rowDlg" class="row-dlg">
@@ -403,6 +414,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1223-b"></script>
+<script src="app.js?v=1223-c"></script>
 </body>
 </html>
