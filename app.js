@@ -872,15 +872,23 @@ $("#editBtn").onclick = async () => {
       const bad = [x.work_ok === false ? "作業報告：" + (x.work_error || "失敗") : "", x.deposit_ok === false ? "入金：" + (x.deposit_error || "失敗") : ""].filter(Boolean);
       if (bad.length) ng.push(`${r.work_no} ${r.name || ""}　${bad.join("／")}`);
       else delete r._orig;  // 保存できた行は、今の値が COCONA の値になる
+      if (x.invoice?.error) ng.push(`${r.work_no} ${r.name || ""}　請求額・未収額・入金ステータスを読み直せませんでした。もう一度検索してください`);
+      else if (x.invoice) applyInvoice(r, x.invoice);
     });
     ng.push(...applyAdds(res.data?.adds || []));
     refreshList();
-    if (ng.length) return note(`保存できなかった作業があります（直した値は残しています）：
+    if (ng.length) return note(`確認が必要な作業があります（保存できなかった値は残しています）：
 ` + ng.join(String.fromCharCode(10)));
     await note(`${changes.length + adds.length}件の作業を COCONA に保存しました。`);
   }
   setEdit(false);
 };
+// 保存後に COCONA から読み直した請求額・入金ステータスを行に入れ、未収額を計算し直す
+function applyInvoice(r, iv) {
+  r.seikyu = iv.seikyu; r.nyukin_status = iv.nyukin_status;
+  r.mishu = has(r.seikyu) ? Math.max(0, (Number(r.seikyu) || 0) - (Number(r.nyukin) || 0)) : "";
+  if (r._orig) r._orig.mishu = iv.mishu;  // 保存できなかった値が残る行：リセットで戻す値も新しくする
+}
 // COCONA に送る内容：直した行ごとに、直した項目だけ（行の削除は送らない）
 function saveChanges() {
   const out = [];
