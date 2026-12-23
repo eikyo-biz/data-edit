@@ -64,13 +64,11 @@
   /* 画面幅が狭いときは左右の余白を小さくする */
   @media (max-width: 600px) { main { padding: 10px; } header .in { padding: 10px; } .card { padding: 20px 16px; } }
   #searchBtn { width: 100%; margin-top: 24px; font-size: 1.1rem; padding: 14px; }
-  /* データ検索の欄：文字を大きく・濃く */
-  main .card h2 { font-size: 1.4rem; }
-  main .card label { font-size: 1.2rem; font-weight: 600; color: var(--ink); margin-top: 20px; }
-  main .card .muted { font-size: 1.1rem; color: var(--ink); }
-  main .card input, main .card select { font-size: 1.3rem; }
-  main .card #clearPeriod { font-size: 1.1rem; padding: 8px 14px; }
-  main .card #searchBtn { font-size: 1.4rem; }
+  /* データ検索の欄：文字の大きさはデータ編集の画面（表 .9rem・ボタン 1rem）に合わせ、色は濃くする */
+  main .card label { font-weight: 600; color: var(--ink); }
+  main .card .muted { color: var(--ink); }
+  main .card input, main .card select, main .card .warn { font-size: .9rem; }
+  main .card #searchBtn { font-size: 1rem; }
   dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(520px, calc(100vw - 32px)); background: var(--card); color: var(--ink); }
   dialog::backdrop { background: var(--shade); }
   .dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
@@ -246,7 +244,7 @@
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/23-i</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/23-j</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -451,6 +449,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1223-i"></script>
+<script src="app.js?v=1223-j"></script>
 </body>
 </html>
