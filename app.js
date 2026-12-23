@@ -1010,7 +1010,7 @@ $("#custOk").onclick = async () => {
   const retry = custRetry?.name === c.name ? custRetry.id : 0;
   if (!(await ask(["この内容で COCONA に新しい顧客を登録しますか？", "", `${c.name} ${text("honor")}${c.customer_no ? "（顧客番号 " + c.customer_no + "）" : ""}`,
     `〒${c.post1}-${c.post2} ${c.pref}${c.city}${c.town}${c.address} ${c.building}`, `${text("area_id")}・${text("eq_type")}${c.persons ? "・" + c.persons + "人槽" : ""}・担当 ${text("user_id")}`,
-    `定期点検 ${text("cycle_tenken")}・定期清掃 ${text("cycle_seisou")}・${text("pay_type")}`].join(nl), "登録する"))) return;
+    `定期点検 ${text("cycle_tenken")}・定期清掃 ${text("cycle_seisou")}・${text("pay_type")}`, "", `登録したあと、続けて${$("#addKind").value}の作業を入力します。`].join(nl), "登録する"))) return;
   const send = async (force) => {
     let out = null;
     await act("新規顧客登録", async () => {
@@ -1028,11 +1028,16 @@ $("#custOk").onclick = async () => {
   if (!d) return;
   if (!d.ok) {
     custRetry = d.landlord_id ? { name: c.name, id: d.landlord_id } : null;
-    return note("登録できませんでした：" + (d.error || "失敗") + (d.landlord_id ? nl + "（途中まで COCONA に登録されています。もう一度「登録する」を押すと続きから登録します）" : ""));
+    return note("登録できませんでした：" + (d.error || "失敗") + (d.landlord_id ? nl + "（途中まで COCONA に登録されています。もう一度「登録後作業を入力」を押すと続きから登録します）" : ""));
   }
   custRetry = null; $("#custDlg").close();
   $("#addName").value = c.name; addFound = d.customers ? { customers: d.customers, equips: d.equips, more: false } : null; drawAdd();
-  await note(`${c.name} を COCONA に登録しました。` + (d.warn ? nl + d.warn : "") + (d.customers?.length ? nl + "続けて作業を追加できます。" : ""));
+  const added = d.customers?.[0];
+  if (d.warn || !added) await note(`${c.name} を COCONA に登録しました。` + (d.warn ? nl + d.warn : "") + (added ? "" : nl + "作業を入力するには、顧客を検索してください。"));
+  if (!added) return;
+  // 続けて作業を入力する。定期作業の予定ができていて、作業日の月までの予定ならそれを使い、先の月の予定なら予定外作業にする
+  const kind = $("#addKind").value, plan = added.plans?.[kind], month = slashDate(result.end && result.end <= today ? result.end : today).slice(0, 7);
+  startAdd(added, kind, plan && plan.month <= month ? plan : null);
 };
 // COCONA に送る内容（追加する行）
 function saveAdds() {
