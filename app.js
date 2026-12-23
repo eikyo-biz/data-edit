@@ -1028,7 +1028,7 @@ $("#custOk").onclick = async () => {
   if (!d) return;
   if (!d.ok) {
     custRetry = d.landlord_id ? { name: c.name, id: d.landlord_id } : null;
-    return note("登録できませんでした：" + (d.error || "失敗") + (d.landlord_id ? nl + "（途中まで COCONA に登録されています。もう一度「登録後作業を入力」を押すと続きから登録します）" : ""));
+    return note("登録できませんでした：" + (d.error || "失敗") + (d.landlord_id ? nl + "（途中まで COCONA に登録されています。もう一度「顧客登録・続いて作業を入力」を押すと続きから登録します）" : ""));
   }
   custRetry = null; $("#custDlg").close();
   $("#addName").value = c.name; addFound = d.customers ? { customers: d.customers, equips: d.equips, more: false } : null; drawAdd();
