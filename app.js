@@ -300,7 +300,7 @@ const ALL_COLS = [["_edit", "編集", "c", 3.5], ["date", "作業日", "c", 9], 
   ["inv_status", "請求​ステータス", "c", 5.5, true],
   ["keiyaku", "支払契約", "t", 6.5], ["seikyu", "請求額", "n", 6], ["nyukin", "入金額", "n", 6], ["nyukin_date", "入金日", "c", 7],
   ["nyukin_tantou", "入金担当者", "c", 6.5, true], ["nyukin_status", "入金​ステータス", "c", 5.5],
-  ["mishu", "未収額", "n", 5], ["maeuke", "前受金", "c", 6, true], ["bikou", "備考", "t", 20]];
+  ["mishu", "未収額", "n", 5], ["maeuke", "前受金", "c", 8.5, true], ["bikou", "備考", "t", 20]];
 let COLS = ALL_COLS;  // 表示中の列（renderList で詳細の表示・非表示に合わせて決める）
 // 設備マスタの列（「すべて」タブのときだけ、金額の列の左に出す）。一覧には主な項目だけを出し、
 // 設備No を押すと全項目（COCONA の設備の詳細画面と同じ並び）を別の画面で見せる。キーは "eq:項目名"
@@ -337,7 +337,7 @@ function renderList() {
   t.appendChild(cg); t.style.width = COLS.reduce((a, c) => a + c[3], 0) + "em";
   const hr = t.insertRow();
   // 見出し・値の ​（ゼロ幅スペース）の位置でだけ折り返す（keep：文字の途中で折り返さない）
-  COLS.forEach((c) => hr.appendChild(el("th", groupOf(c[0]) + (view.edit && EDITABLE.includes(c[0]) ? " ed" : "") + (c[1].includes("​") ? " keep" : ""), c[1])));
+  COLS.forEach((c) => hr.appendChild(el("th", groupOf(c[0]) + (view.edit && (EDITABLE.includes(c[0]) || c[0] === "maeuke") ? " ed" : "") + (c[1].includes("​") ? " keep" : ""), c[1])));
   rows.forEach((r) => {
     const tr = t.insertRow(); if (r._new) tr.className = "new-row";
     COLS.forEach(([k, , f]) => {
@@ -349,6 +349,10 @@ function renderList() {
       }
       td.className = f + " " + groupOf(k) + (k === "mishu" && v > 0 ? " mishu" : "") + (k === "name" ? " name" : "") + (k === "address" ? " addr" : "") + (k === "bikou" ? " bikou" : "") + (k === "keiyaku" ? " keep" : "");
       if (view.edit && canEdit(r, k)) { editCell(td, r, k, f, tr); return; }
+      if (k === "maeuke") {  // 前受金：請求先の前受金の画面を開く
+        if (view.edit) { td.classList.add("ed"); td.appendChild(pickButton(maeText(r), "前受金を入力する", () => openPre(r, refreshList), "c")); } else td.textContent = maeText(r);
+        return;
+      }
       if (view.edit && k === "uriage") td.classList.add("uriage-calc");
       td.textContent = cellText(k, f, v);
       if (r._orig && k in r._orig && String(r._orig[k] ?? "") !== String(r[k] ?? "")) td.classList.add("changed");
@@ -510,6 +514,95 @@ function openDeposit(r, onOk) {
     d.close();
     onOk({ nyukin: Math.round(a), nyukin_date: slashDate(date.value), pay_type: pay.value, pay_bank: bank.value,
       nyukin_tantou: user.selectedOptions[0]?.textContent || "", nyukin_tantou_id: user.value, fee: f === "" ? "" : Math.round(f), dep_done: done.checked });
+  };
+  d.showModal();
+}
+// 前受金の画面：請求先に付く前受金を COCONA から読み、追加・修正する（ほかの欄と違い、この画面の保存ボタンですぐ COCONA に入る。
+// 処理側の predeposit.py）。削除はできない
+const maeText = (r) => has(r._mae) ? "残高 " + Number(r._mae).toLocaleString("ja-JP") : (r.maeuke ?? "");
+async function openPre(r, onDone) {
+  const d = $("#preDlg"), nl = String.fromCharCode(10), yen = (v) => has(v) ? Number(v).toLocaleString("ja-JP") + "円" : "－";
+  const date = $("#preDate"), amt = $("#preAmount"), user = $("#preUser"), notes = $("#preNotes");
+  const base = { mode: "predeposit", ba_no: r.seikyusaki_no || "", eq: r.eq || 0, customer_no: r.customer_no || "", name: r.name || "" };
+  let data = null, cur = null, saved = false;
+  const values = () => ({ date: date.value, amount: amt.value, user_id: user.value, notes: notes.value });
+  let start = "";
+  const dirty = () => JSON.stringify(values()) !== start;
+  // 読み込み・保存（保存は二重に押せないよう、進行表示の間は画面を押せない）
+  const call = async (title, text, req, fail) => {
+    let got = null;
+    await act(title, async () => {
+      try {
+        const x = await runJob(req, text, 300);
+        if (x.res.error) throw new Error(x.res.error.replace(/^\w+: /, ""));
+        got = x.data;
+      } catch (e) { throw new Error((e.message || e) + fail); }
+      return { close: true };
+    });
+    return got;
+  };
+  // 前受金の残高を、同じ請求先の行（請求先No が無い行は同じ設備の行）に表示する
+  const setBalance = () => result.rows.concat(r).forEach((x) => {
+    if (x === r || (x.seikyusaki_no ? x.seikyusaki_no === data.ba.no : String(x.eq) === String(r.eq))) x._mae = data.ba.balance;
+  });
+  const pick = (it) => {  // it＝直す前受金（null は追加）
+    cur = it;
+    $("#preFormTitle").textContent = it ? `${it.date} の前受金を直す` : "前受金を追加する";
+    $("#preNew").classList.toggle("hidden", !it);
+    date.value = it ? it.date.replace(/\//g, "-") : ""; amt.value = it ? it.amount : ""; user.value = it ? it.user_id : ""; notes.value = it ? it.notes : "";
+    start = JSON.stringify(values());
+    document.querySelectorAll("#preList tr").forEach((tr) => tr.classList.toggle("on", !!it && tr.dataset.id === it.id));
+  };
+  const move = async (it) => { if (!dirty() || await ask("入力した内容を保存していません。取り消しますか？", "取り消す")) pick(it); };
+  const draw = () => {
+    $("#preTitle").textContent = `前受金　${data.ba.no}　${data.ba.name}（残高 ${yen(data.ba.balance)}）`;
+    user.replaceChildren(new Option("", ""), ...data.users.map((u) => new Option(u.name, u.id)));
+    const box = $("#preList"); box.replaceChildren();
+    if (!data.items.length) box.appendChild(el("p", "muted", "登録されている前受金はありません"));
+    else {
+      const t = el("table", "pre-table"), h = t.insertRow();
+      ["前受日", "前受金額", "前受残高", "担当者", "備考", ""].forEach((x) => h.appendChild(el("th", "", x)));
+      data.items.forEach((it) => {
+        const tr = t.insertRow(); tr.dataset.id = it.id;
+        [[it.date, ""], [yen(it.amount), "n"], [yen(it.balance), "n"], [it.user, ""], [it.notes, "t"]].forEach(([v, c]) => { const td = tr.insertCell(); td.className = c; td.textContent = v; });
+        const td = tr.insertCell();
+        if (it.editable) { const b = el("button", "small", "直す"); b.type = "button"; b.onclick = () => move(it); td.appendChild(b); }
+      });
+      box.appendChild(t);
+    }
+    pick(null);
+  };
+  date.max = today;
+  data = await call("前受金", "COCONA から前受金を読み込んでいます…", base, "");
+  if (!data) return;
+  setBalance(); draw();
+  const close = async () => {
+    if (dirty() && !(await ask("入力した内容を保存していません。閉じますか？", "閉じる"))) return;
+    d.close(); onDone(saved);
+  };
+  $("#preClose").onclick = close; d.oncancel = (e) => { e.preventDefault(); close(); };
+  $("#preNew").onclick = () => move(null);
+  $("#preSave").onclick = async () => {
+    const a = readValue("seikyu", "n", amt.value);
+    if (!date.value) return note("前受日を入力してください");
+    if (a instanceof Error || !(a > 0)) return note("前受金額は1以上の数字を入力してください");
+    if (!user.value) return note("前受担当者を選んでください");
+    if (cur && !dirty()) return note("直したところがありません");
+    const item = { ...values(), amount: a, id: cur ? cur.id : "" };
+    if (!(await ask(`${data.ba.no}　${data.ba.name}${nl}前受日 ${slashDate(item.date)}・${yen(a)}${nl}この前受金を COCONA に${cur ? "上書き" : "追加"}しますか？`, "COCONAに保存"))) return;
+    const x = await call("前受金の保存", "COCONA に前受金を保存しています…", { ...base, ba_no: data.ba.no, item }, nl + "途中まで COCONA に入っていることがあります。この画面を開き直して確かめてください");
+    if (!x) return;
+    if (x.error && !x.items) return note("確認が必要です：" + x.error);
+    if (x.error) {  // 保存できなかった：入力した値を残す
+      const keep = values(), id = cur?.id; data = x; setBalance(); draw();
+      pick(data.items.find((it) => id && it.id === id) || null);
+      date.value = keep.date; amt.value = keep.amount; user.value = keep.user_id; notes.value = keep.notes;
+      return note("確認が必要です：" + x.error);
+    }
+    saved = true;
+    if (!x.items) { data.ba = x.ba; setBalance(); d.close(); onDone(true); return note("前受金を COCONA に保存しました。一覧は読み直せませんでした：" + x.read_error); }
+    data = x; setBalance(); draw();
+    await note("前受金を COCONA に保存しました。");
   };
   d.showModal();
 }
@@ -753,6 +846,10 @@ function openRow(r, adding = false) {
         const p = (PAY_TYPES.find(([v]) => v === draft.pay_type) || [])[1], b = (BANKS.find(([v]) => v === draft.pay_bank) || [])[1];
         const t = [p, b, has(draft.fee) ? `手数料${Number(draft.fee).toLocaleString("ja-JP")}円` : "", draft.dep_done === undefined ? "" : draft.dep_done ? "入金完了" : "入金完了にしない"].filter(Boolean).join("・");
         box.appendChild(el("div", "rf-v", t || "－")); place(k, box); return;
+      }
+      if (k === "maeuke") {  // 前受金：請求先の前受金の画面を開く
+        box.appendChild(pickButton(maeText(draft), "前受金を入力する", () => openPre(draft, () => { r._mae = draft._mae; render(); refreshList(); }), "c"));
+        place(k, box); return;
       }
       if (!canEdit(draft, k)) {
         const v = el("div", "rf-v" + (f === "n" ? " num" : ""), show(k) === "" ? "－" : show(k));
