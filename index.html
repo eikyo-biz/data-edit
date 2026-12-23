@@ -206,12 +206,16 @@
   .eq-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   .eq-table th { width: 40%; text-align: left; font-weight: 400; color: var(--sub); padding: 4px 8px; border-bottom: 1px solid var(--line); }
   .eq-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  /* 1件追加：選ぶ顧客の一覧と、まだ保存していない行 */
+  .add-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+  .add-item .row { margin-top: 6px; }
+  .ledger tr.new-row td, .ledger.editing tr.new-row td.ed { background: #ffe1ea !important; }
   .edit-note { color: #7a5b00; font-size: .9rem; }
 </style>
 </head>
 <body>
 <header><div class="in">
-  <h1>COCONAデータ編集 <small>Ver 12/10-a</small></h1>
+  <h1>COCONAデータ編集 <small>Ver 12/23-a</small></h1>
 <div class="row" style="flex-wrap:nowrap;gap:8px">
     <button class="icon-btn" id="openSettings" aria-label="設定">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -263,6 +267,7 @@
     <div class="tabs" id="filterTabs"><button data-v="all" class="on">すべて</button><button data-v="mishu">未収のみ</button><button data-v="nyukin">入金のみ</button></div>
     <div class="tabs" id="detailTabs"><button data-v="summary" class="on">概要</button><button data-v="all">すべて</button></div>
     <span class="muted" id="listCount"></span>
+    <button id="addBtn" class="green">1件追加</button>
     <button id="editBtn" class="green">データ編集</button>
     <button id="resetBtn" class="danger hidden" title="直した値と削除した行をすべて元に戻す">リセット</button>
     <span class="edit-note hidden" id="editNote"></span>
@@ -296,6 +301,21 @@
     <div class="cal" id="calGrid"></div>
   </div>
   <div class="dlg-foot"><button id="calCancel">キャンセル</button><button id="calOk" class="date-ok">OK</button></div>
+</dialog>
+<!-- 1件追加：顧客（設備）を選ぶ -->
+<dialog id="addDlg" class="item-dlg">
+  <div class="dlg-head"><h2>1件追加　顧客を選ぶ</h2></div>
+  <div class="dlg-body item-body">
+    <label for="addKind" style="margin-top:0">種別</label>
+    <select id="addKind" class="wide"><option value="清掃">清掃</option><option value="点検">点検</option><option value="その他">その他</option></select>
+    <label for="addName">顧客番号または名前の一部</label>
+    <div class="row" style="flex-wrap:nowrap">
+      <input type="search" class="wide" id="addName" name="dedit_add" autocomplete="off" data-lpignore="true" data-form-type="other" placeholder="例：65046、高橋">
+      <button id="addSearch" class="primary" style="flex:none">検索</button>
+    </div>
+    <div id="addResult"></div>
+  </div>
+  <div class="dlg-foot"><button id="addCancel">キャンセル</button></div>
 </dialog>
 <!-- 1行の編集：一覧の鉛筆から開く -->
 <dialog id="rowDlg" class="row-dlg">
@@ -353,6 +373,6 @@
 </dialog>
 
 <!-- ?v= は表示の版数（Ver）と同じにする。版数を上げたら一緒に変え、ブラウザに古い app.js が残っていても新しいものを読ませる -->
-<script src="app.js?v=1210-a"></script>
+<script src="app.js?v=1223-a"></script>
 </body>
 </html>
